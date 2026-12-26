@@ -39,14 +39,19 @@ jobs:
           python-version: ${{ matrix.python-version }}
           architecture: ${{ matrix.python-arch }}
           
-      - name: Install dependencies
-        run: pip install -r requirements.txt
+      - uses: astral-sh/setup-uv@v7
+
+      - name: Install locked dependencies
+        run: uv sync --locked --group build
+
+      - name: Test the UI offscreen
+        run: uv run --no-sync python -m unittest discover -s tests
         
       - name: Compile C extension and create executable
-        run: python setup.py build
+        run: uv run --no-sync python setup.py build
         
       - name: Build installer via Inno Setup
-        run: python inno_setup.py --inno="${{env.ISCC_PATH}}" -o PositionerOutputDir="${{env.INSTALLER_DIR}}" PositionerInstallerName="${{env.BUILD_NAME}}"
+        run: uv run --no-sync python inno_setup.py --inno="${{env.ISCC_PATH}}" -o PositionerOutputDir="${{env.INSTALLER_DIR}}" PositionerInstallerName="${{env.BUILD_NAME}}"
       
       - name: Zip "portable" version
         run: 7z a -tzip "${{env.INSTALLER_DIR}}\${{env.BUILD_NAME}}.zip" ${{env.SCRIPT_BUILD_PATH}}

@@ -88,21 +88,23 @@ You can use `Positioner` in two ways:
  - Use `Positioner`!
    > Optional: Press ⭐ on the github page😉
 
-### &lt;As Script&gt; Installation
+### Run from source on Windows
 
- - [Download and install python 3.9+](https://www.python.org/)
- - Download sorce code from [latest release](../../releases/latest)
- - Unpack sorce code to some folder, and run here command line
- - Install all requirements:
-   ```bash
-   pip install -r requirements.txt
-   ```
- - For start, run:
-   ```bash
-   python main.py
-   ```
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/)
 
-  
+For the **real desktop application**, install the Visual Studio Build Tools
+with Desktop development with C++ and a Windows SDK. Build the native extension
+once, and rebuild it after changes to the C++ source or Python ABI:
+
+```powershell
+uv sync --locked --group build
+uv run --locked --group build python setup.py build_ext
+uv run --locked python main.py
+```
+
+`uv run --locked --group build python setup.py build` creates the standalone
+application in `build\exe`.
+
 
 [cat]: https://cataas.com/cat/says/Positioner
 [shield-downloads-count]: https://img.shields.io/github/downloads/s0d3s/Positioner/total?cacheSeconds=1800

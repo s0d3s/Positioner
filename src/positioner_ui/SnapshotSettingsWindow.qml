@@ -153,7 +153,9 @@ Window {
                     }
                 }
 
-                function setSnapshotName(index: int, name: string) {}
+                function setSnapshotName(index: int, name: string) {
+                    setProperty(index, "snapshotName", name)
+                }
 
                 function createSnapshotAndAttachTo(slotInd: int) {
                     unshiftNew()
@@ -396,6 +398,7 @@ Window {
                 anchors.top: parent.top
                 anchors.topMargin: 0
                 id: settingsSnapshotPlusButton
+                objectName: "addSnapshot"
                 anchors.horizontalCenter: parent.horizontalCenter
                 onClicked: snapshotsListView.model.unshiftNew()
                 enabled: snapshotsListView.model.count < childWindow.maxSnapshotsCount

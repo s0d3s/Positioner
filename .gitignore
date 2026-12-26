@@ -1,5 +1,7 @@
 .*/
 !.github
+.vscode/*
+/artifacts/ui/
 logs/
 __*__
 dev

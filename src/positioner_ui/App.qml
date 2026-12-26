@@ -64,12 +64,14 @@ Window {
 
     AppSettingsWindow {
         id: appSettingWindow
+        objectName: "app-settings"
         visible: mainWindow.showAppSettingWindow
         onHidden: mainWindow.showAppSettingWindow = false
     }
 
     SnapshotSettingsWindow {
         id: snapshotsSettingWindow
+        objectName: "snapshots"
         visible: mainWindow.showSnaphotsSettingWindow
         onHidden: mainWindow.showSnaphotsSettingWindow = false
 
@@ -78,6 +80,7 @@ Window {
 
     DesktopFlagsWindow {
         id: desktopFlagsWindow
+        objectName: "desktop-flags"
         visible: mainWindow.showDesktopFlagsWindow
         onHidden: mainWindow.showDesktopFlagsWindow = false
 
@@ -202,6 +205,7 @@ Window {
         }
         AppSettingsButton {
             id: appSettingsButton;
+            objectName: "openSettings"
             width: 30
             height: 28
             anchors.verticalCenter: parent.verticalCenter
@@ -309,6 +313,7 @@ Window {
 
         SwitchIconsButton {
             id: switchDeskIconsButton
+            objectName: "toggleIcons"
             enabled: mainWindow.targetSnapshotsListModel.enableSlotControls
             x: 17
             y: 33
@@ -382,6 +387,7 @@ Window {
 
         SettingsSnapshotButton {
             id: settingsSnapshotButton
+            objectName: "openSnapshots"
             x: 352
             y: 19
             anchors.right: parent.right
@@ -392,6 +398,7 @@ Window {
 
         SettingsDesktopButton {
             id: settingsDesktopButton
+            objectName: "openFlags"
             x: 352
             y: 66
             onClicked: mainWindow.showDesktopFlagsWindow = !mainWindow.showDesktopFlagsWindow

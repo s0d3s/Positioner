@@ -121,7 +121,9 @@ Window {
             ListModel {
                 id: testDesktopFlagsModel
 
-                function toggleFlag(flagIndex: int) {console.log("Toggling", flagIndex, "flag")}
+                function toggleFlag(flagIndex: int) {
+                    setProperty(flagIndex, "isActive", !get(flagIndex).isActive)
+                }
                 function updateFlags() {}
 
                 ListElement {

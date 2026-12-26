@@ -1,0 +1,16 @@
+[project]
+name = "positioner"
+version = "0.8.7a1"
+description = "Manage Desktop icons position[Windows only]"
+requires-python = ">=3.9"
+dependencies = [
+    "loguru",
+    "pyside6>=6.8,<7",
+]
+
+[dependency-groups]
+build = ["cx-freeze", "setuptools"]
+
+[tool.uv]
+# The native extension and frozen application are built explicitly by setup.py.
+package = false
