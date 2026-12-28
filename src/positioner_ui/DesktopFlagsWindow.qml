@@ -1,279 +1,177 @@
-import QtQuick 2.15
-import "./controls"
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Layouts
+import QtQuick.Controls.Basic
+import "controls"
+import "theme"
 
-/* due to QML Puppet bug, this template is only for manual copying */
-import QtQuick.Controls 6.2
-
-Window {
-    id: childWindow
-    color: "#00000000"
-    flags: Qt.Window | Qt.FramelessWindowHint
-    width: 300
-    height: 400
-    visible: true
-
-    signal hidden
-    signal updateNeeded
-
-    property var targetListModel: testDesktopFlagsModel
-
-    onActiveChanged: childWindow.updateNeeded()
-
-    Rectangle {
-        id: windowOverlay
-        x: 200
-        y: 200
-        width: 100
-        height: 33
-        color: "#00000000"
-        anchors.right: parent.right
-        anchors.top: parent.top
-        anchors.rightMargin: 0
-        anchors.topMargin: 0
-        property int overlayOffset: 20
-
-
-        DragHandler {
-            onActiveChanged: if(active) childWindow.startSystemMove()
-        }
-
-
-
-        Canvas {
-            id: bevelCanvas
-            anchors.fill: parent
-            onPaint: {
-                var ctx = getContext("2d");
-
-                context.beginPath();
-                context.moveTo(0, windowOverlay.height);
-                context.lineTo(windowOverlay.overlayOffset, 0);
-                context.lineTo(windowOverlay.overlayOffset, windowOverlay.height);
-                context.closePath();
-
-                context.fillStyle = "#47B5FF";
-                context.fill();
-            }
-        }
-
-
-
-        Rectangle {
-            id: windowOverlayBase
-            width: windowOverlay.width - windowOverlay.overlayOffset
-            height: windowOverlay.height
-            color: "#47b5ff"
-            anchors.right: parent.right
-            anchors.top: parent.top
-            anchors.topMargin: 0
-            anchors.rightMargin: 0
-        }
-
-        WindowOverlayMinusButton {
-            id: controlMinusButton
-            z: 1
-            anchors.verticalCenter: parent.verticalCenter
-            anchors.right: parent.right
-            anchors.rightMargin: 17
-            onClicked: childWindow.hidden()
-        }
-
+ChildWindowBase {
+    id: window
+    title: "Positioner  ·  Desktop features"
+    heading: "Desktop features"
+    headingIcon: Qt.resolvedUrl("assets/desktop_flags.svg")
+    width: 470
+    height: expanded ? Math.min(684, screen.desktopAvailableHeight) : 452
+    readonly property var interaction: flagsIn("Interaction")
+    readonly property var advanced: flagsIn("Advanced")
+    readonly property var experimental: interaction.concat(advanced)
+    readonly property int activeCount: experimental.filter(f => f.active).length
+    property bool revealActive: false
+    readonly property bool expanded: experimental.length > 0 && (settings.expand_experimental_flags || revealActive)
+    onVisibleChanged: revealActive = visible && activeCount > 0
+    onActiveCountChanged: if (visible && activeCount > 0) revealActive = true
+    onExpandedChanged: if (expanded && visible) Qt.callLater(() => {
+        y = Math.max(screen.virtualY, Math.min(y, screen.virtualY + screen.desktopAvailableHeight - height))
+    })
+    actions: ActionButton {
+        text: "Refresh"
+        enabled: !window.info.busy
+        onClicked: window.studio.run("refresh", {})
+    }
+    function group(mask) {
+        if ([1, 4].includes(mask)) return "Arrangement"
+        if ([0x1000, 0x20000].includes(mask)) return "Appearance"
+        if ([0x40, 0x8000, 0x40000].includes(mask)) return "Interaction"
+        return "Advanced"
+    }
+    function flagsIn(section) {
+        return info.flags.filter(f => group(f.mask) === section)
     }
 
-    Rectangle {
-        id: windowBase
-        color: "#06283D"
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.top: windowOverlay.bottom
-        anchors.bottom: parent.bottom
-        anchors.topMargin: 0
-        anchors.bottomMargin: 0
-        anchors.rightMargin: 0
-        anchors.leftMargin: 0
-
-        Text {
-            id: windowTitle
-            x: 20
-            y: 15
-            color: "#dddddd"
-            text: qsTr("Desktop Features")
-            font.pixelSize: 23
-            font.italic: false
-            font.bold: false
-            font.weight: Font.Bold
-            font.capitalization: Font.MixedCase
-            font.family: "Arial"
+    component FlagGroup: ColumnLayout {
+        id: section
+        required property string heading
+        required property var items
+        property bool experimental: false
+        Layout.fillWidth: true
+        visible: items.length > 0
+        spacing: 4
+        Caption {
+            text: section.heading
+            overline: true
+            color: section.experimental ? Theme.warning : Theme.muted
         }
-
-        ListView {
-            id: desktopFlagsListView
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.top: windowTitle.bottom
-            anchors.bottom: parent.bottom
-            anchors.topMargin: 20
-            anchors.rightMargin: 20
-            anchors.leftMargin: 20
-            anchors.bottomMargin: 46
-
-            model: childWindow.targetListModel
-            ListModel {
-                id: testDesktopFlagsModel
-
-                function toggleFlag(flagIndex: int) {
-                    setProperty(flagIndex, "isActive", !get(flagIndex).isActive)
-                }
-                function updateFlags() {}
-
-                ListElement {
-                    flag: 0x1
-                    name: "FWF_AUTOARRANGE"
-                    title: "Auto arrange"
-                    description: "Automatically arrange the icons"
-                    isActive: false
-                }
-                ListElement {
-                    flag: 0x4
-                    name: "FWF_SNAPTOGRID"
-                    title: "Snap to grid"
-                    description: "Snap icon positions to grid"
-                    isActive: false
-                }
-                ListElement {
-                    flag: 0x1
-                    name: "FWF_AUTOARRANGE"
-                    title: "Auto arrange"
-                    description: "Automatically arrange the icons"
-                    isActive: false
-                }
-                ListElement {
-                    flag: 0x4
-                    name: "FWF_SNAPTOGRID"
-                    title: "Snap to grid"
-                    description: "Snap icon positions to grid"
-                    isActive: false
-                }
-                ListElement {
-                    flag: 0x1
-                    name: "FWF_AUTOARRANGE"
-                    title: "Auto arrange"
-                    description: "Automatically arrange the icons"
-                    isActive: false
-                }
-                ListElement {
-                    flag: 0x4
-                    name: "FWF_SNAPTOGRID"
-                    title: "Snap to grid"
-                    description: "Snap icon positions to grid"
-                    isActive: true
-                }
-                ListElement {
-                    flag: 0x1
-                    name: "FWF_AUTOARRANGE"
-                    title: "Auto arrange"
-                    description: "Automatically arrange the icons"
-                    isActive: false
-                }
-                ListElement {
-                    flag: 0x4
-                    name: "FWF_SNAPTOGRID"
-                    title: "Snap to grid"
-                    description: "Snap icon positions to grid"
-                    isActive: false
-                }
-                ListElement {
-                    flag: 0x1
-                    name: "FWF_AUTOARRANGE"
-                    title: "Auto arrange"
-                    description: "Automatically arrange the icons"
-                    isActive: true
-                }
-                ListElement {
-                    flag: 0x4
-                    name: "FWF_SNAPTOGRID"
-                    title: "Snap to grid"
-                    description: "Snap icon positions to grid"
-                    isActive: false
-                }
+        Card {
+            Layout.fillWidth: true
+            implicitHeight: options.implicitHeight + 2 * options.anchors.margins
+            color: section.experimental ? "transparent" : Theme.surface
+            border.color: section.experimental ? "transparent" : Theme.divider
+            Rectangle {
+                visible: section.experimental
+                anchors.left: parent.left
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                width: 2
+                radius: 1
+                color: Qt.alpha(Theme.warning, 0.42)
             }
-
-            delegate: Item {
-                height: 45
-
-                width: desktopFlagsListView.width
-
-                DesktopFlagSwitch {
-                    id: desktopFlagSwitch
-                    anchors.verticalCenter: parent.verticalCenter
-                    checked: isActive
-                    onReleased: desktopFlagsListView.model.toggleFlag(index)
-                }
-
-                Item {
-                    height: flagTitle.height + flagDescription.height
-                    anchors.left: desktopFlagSwitch.right
-                    anchors.right: parent.right
-                    anchors.leftMargin: 30
-                    anchors.rightMargin: 10
-                    anchors.verticalCenter: parent.verticalCenter
-
-                    Text {
-                        id: flagTitle
-                        color: "#eeeeee"
-                        text: title
-                        anchors.left: parent.left
-                        anchors.top: parent.top
-                        font.pixelSize: 14
-                        anchors.leftMargin: 0
-                        anchors.topMargin: 0
-                    }
-
-                    Text {
-                        id: flagDescription
-                        opacity: 0.6
-                        color: "#dddddd"
-                        text: description
-                        anchors.left: parent.left
-                        anchors.top: flagTitle.bottom
-                        font.pixelSize: 10
-                        anchors.leftMargin: 0
+            ColumnLayout {
+                id: options
+                anchors.fill: parent
+                anchors.margins: section.experimental ? 3 : 6
+                spacing: section.experimental ? 1 : 3
+                Repeater {
+                    model: section.items
+                    delegate: Option {
+                        required property var modelData
+                        objectName: "desktopFlag" + modelData.mask
+                        implicitHeight: section.experimental ? 28 : 32
+                        Layout.fillWidth: true
+                        Layout.leftMargin: section.experimental ? 9 : 6
+                        Layout.rightMargin: section.experimental ? 1 : 6
+                        text: modelData.title
+                        accent: section.experimental ? Theme.warning : Theme.accent
+                        enabled: !window.info.busy && (!window.info.recovery ||
+                                 (modelData.mask === 0x1000 && window.info.hidden))
+                        value: modelData.active
+                        onClicked: window.studio.run("flag", {mask: modelData.mask, enabled: !value})
                     }
                 }
             }
         }
     }
 
-    MouseArea {
-        id: resizeBottom
-        height: 10
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.bottom: parent.bottom
-        anchors.rightMargin: 0
-        anchors.leftMargin: 0
-        anchors.bottomMargin: 0
-        cursorShape: Qt.SizeVerCursor
-
-        DragHandler{
-            target: null
-            onActiveChanged: if (active) { childWindow.startSystemResize(Qt.BottomEdge) }
+    ColumnLayout {
+        anchors.fill: parent
+        anchors.margins: 20
+        anchors.topMargin: window.headerHeight + 16
+        anchors.bottomMargin: window.footerHeight + 12
+        spacing: 8
+        Caption {
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            muted: true
+            font.pixelSize: 13
+            text: "Windows controls grid alignment. Positioner’s grid planning reserves cells separately when restoring."
         }
-    }
-
-    Component.onCompleted: {
-        try{
-            childWindow.targetListModel = desktopFlagsModel
-            console.log("desktopFlagsModel exist(model from python used)")
-
-        } catch(error){
-            if (error instanceof ReferenceError) {
-                console.log("desktopFlagsModel doesn`t exist(test model used)")
-                childWindow.targetListModel = testDesktopFlagsModel
+        Caption {
+            visible: window.info.flags.some(f => f.mask === 1 && f.active)
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            color: Theme.warning
+            text: "Windows Auto Arrange is enabled. Restored icon positions may not persist."
+        }
+        ScrollView {
+            id: scroll
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.rightMargin: -12
+            contentWidth: availableWidth
+            clip: true
+            ScrollBar.vertical.policy: contentHeight > availableHeight ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+            ColumnLayout {
+                width: scroll.availableWidth - 12
+                spacing: 12
+                Caption { visible: !window.info.flags.length; text: "No desktop settings available."; muted: true }
+                FlagGroup { heading: "Arrangement"; items: window.flagsIn(heading) }
+                FlagGroup { heading: "Appearance"; items: window.flagsIn(heading) }
+                Card {
+                    visible: window.experimental.length > 0
+                    Layout.fillWidth: true
+                    implicitHeight: content.implicitHeight + 16
+                    color: "#19272d"
+                    border.color: toggle.visualFocus || toggle.hovered ? Theme.warning : "#665135"
+                    Behavior on border.color { ColorAnimation { duration: Theme.hoverTime } }
+                    ColumnLayout {
+                        id: content
+                        anchors.fill: parent
+                        anchors.margins: 8
+                        spacing: 5
+                        ExperimentalHeader {
+                            id: toggle
+                            Layout.fillWidth: true
+                            enabled: !window.info.busy
+                            expanded: window.expanded
+                            total: window.experimental.length
+                            activeCount: window.activeCount
+                            onClicked: {
+                                window.studio.run("settings", {expand_experimental_flags: !window.expanded})
+                                window.revealActive = false
+                            }
+                        }
+                        Caption {
+                            visible: window.expanded
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 5
+                            Layout.rightMargin: 5
+                            Layout.bottomMargin: 2
+                            wrapMode: Text.Wrap
+                            font.pixelSize: 13
+                            text: toggle.caution
+                        }
+                        FlagGroup {
+                            heading: "Interaction"
+                            items: window.expanded ? window.interaction : []
+                            experimental: true
+                        }
+                        FlagGroup {
+                            heading: "Advanced"
+                            items: window.expanded ? window.advanced : []
+                            experimental: true
+                        }
+                    }
+                }
             }
         }
     }
-
 }
-
-

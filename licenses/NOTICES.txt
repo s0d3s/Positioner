@@ -1,0 +1,29 @@
+Positioner
+==========
+Positioner is distributed under the GNU Affero General Public License v3.
+See LICENSE in the application directory. Source and release tags:
+https://github.com/s0d3s/Positioner
+
+Bundled components retain their own licenses. Paths below are relative to
+this directory unless otherwise indicated.
+
+* Python: Python.txt (includes CPython's additional notices).
+* Colorama, Loguru, packaging, rusty-desktop-icons and win32-setctime:
+  see the corresponding package directories for their upstream notices.
+* cx_Freeze runtime: frozen_application_license.txt in the application directory.
+* Orbitron: Copyright 2018 The Orbitron Project Authors, with Reserved Font
+  Name "Orbitron". SIL Open Font License 1.1. See
+  lib/src/positioner_ui/fonts/OFL.txt in the application directory.
+* Qt, Qt for Python (PySide6) and Shiboken: The Qt Company Ltd. and
+  contributors. The dynamically linked libraries include components under
+  the GNU Lesser General Public License v3 and GNU General Public License v3.
+  See LGPL-3.0-only.txt and GPL-3.0-only.txt. Module-specific terms apply.
+  https://doc.qt.io/qt-6/licenses-used-in-qt.html
+  https://download.qt.io/archive/qt/
+  https://code.qt.io/cgit/pyside/pyside-setup.git/
+* FFmpeg libraries bundled with Qt: Copyright (C) the FFmpeg developers.
+  GNU Lesser General Public License v2.1 or later; see LGPL-2.1.txt.
+  https://ffmpeg.org/download.html
+* Expat and libffi: see Expat.txt and libffi.txt.
+* OpenSSL 3: Copyright The OpenSSL Project Authors. Apache License 2.0;
+  see packaging/LICENSE.APACHE. https://openssl-library.org/

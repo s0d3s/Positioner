@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Manage Desktop Icon Layouts Across Multiple Monitors | Positioner</title>
+  <meta name="description" content="Keep separate Windows desktop icon layouts for a laptop and a dock. Restore manually and learn how the Positioner preview handles display reconnection.">
+  <link rel="canonical" href="https://s0d3s.github.io/Positioner/guides/multiple-monitor-layouts.html">
+  <link rel="icon" href="../mark.svg">
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header>
+  <a class="brand" href="../index.html"><img src="../mark.svg" width="32" height="32" alt="">Positioner</a>
+  <a class="button small" href="../index.html#download">Download ↓</a>
+</header>
+<main class="guide">
+  <a href="../index.html#guides">← Windows guides</a>
+  <h1>One laptop. <em>Two desktop layouts.</em></h1>
+  <p>Save separate icon layouts for your laptop alone and your desk with an external monitor. Switch to the matching quick slot after Windows recognizes the screens.</p>
+  <h2>Set up a desk layout</h2>
+  <ol>
+    <li>Connect your external monitor. In <strong>Settings → System → Display</strong>, choose Extend if you want separate work areas. Use Identify to check which display is which.</li>
+    <li>Match the screen arrangement to your desk. Check the primary display, scale and resolution before placing icons.</li>
+    <li>Arrange the icons on both screens. Save the snapshot as <strong>Docked</strong> and assign a quick slot.</li>
+  </ol>
+  <h2>Make a separate laptop layout</h2>
+  <p>Disconnect the external screen and wait for Windows to finish rearranging the desktop. Place your shortcuts on the laptop screen. Save a <strong>new</strong> snapshot named <strong>Laptop</strong> in another slot. Don’t update the Docked snapshot.</p>
+  <p>Reconnect the monitor, wait for both screens to appear in Display settings and select Docked. If icons land in the wrong place, check the primary screen and scaling before changing your saved layout.</p>
+  <h2>Preview: restore on reconnect</h2>
+  <p>In the next-version preview, open <strong>Studio → Displays</strong> and review the saved and connected screens. Test the layout manually before opting into automatic restore for that configuration.</p>
+  <aside>Windows display IDs can change. If they no longer match, save a new layout for the current configuration before enabling automatic restore. Mixed-DPI and cross-display effects are experimental.</aside>
+  <p><a href="save-desktop-icon-positions.html">Save and test a snapshot</a> · <a href="desktop-icons-keep-moving.html">Troubleshoot icon placement</a></p>
+  <a class="button primary" href="../index.html#download">Get Positioner for Windows</a>
+</main>
+</body>
+</html>

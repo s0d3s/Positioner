@@ -2,6 +2,7 @@
 !.github
 .vscode/*
 /artifacts/ui/
+/artifacts/promo/
 logs/
 __*__
 dev
@@ -14,10 +15,5 @@ translation_report_project.json
 /*build*
 /dist
 *.egg*
-src/c_part/*
-!src/c_part/positioner_c_part
-src/c_part/positioner_c_part/*
-!src/c_part/positioner_c_part.*
-!src/c_part/positioner_c_part/positioner_c_part.*
 
 **/*backup/

@@ -1,61 +1,52 @@
-if __name__ == "__main__":
-    import os
-    import sys
+import sys
+from pathlib import Path
 
-    from argparse import ArgumentParser
+from PySide6.QtCore import QLockFile
 
-    sys.path.insert(1, os.path.abspath("./src"))
+import version
+from src.data_manager import DataManager
+from src.desktop import DesktopError, RustDesktop
+from src.logger import logger
+from src.operations import Operations, Result
+from src.startup import arguments, execute, register
 
-    from src.positioner import run_gui
-    from src.qml_connections.utils_model import UtilsModel
-    from src.logger import LogLevel, StreamToLogger, logger
 
-    arg_parse = ArgumentParser()
-    arg_parse.add_argument("--exit", default=False, action="store_true",
-                           help="Do not run GUI, only execute actions passed via cmd arguments")
-    arg_parse.add_argument("--min", default=False, action="store_true",
-                           help="Start in minimized mode")
-    arg_parse.add_argument("--restore-slot", "-r", type=int, metavar="INDEX", default=-2,
-                           help="Restore snapshot from slot with <INDEX>")
-    arg_parse.add_argument("--restore-transition", "-rt", metavar="TRANS",
-                           help="Use transition <TRANS> when restoring snapshot")
-    arg_parse.add_argument("--save-slot", "-s", type=int, metavar="INDEX", default=-2,
-                           help="Create new snapshot and save it to slot with <INDEX>")
-    arg_parse.add_argument("--delete-autorun", default=False, action="store_true", help="Delete autorun from winreg")
-
-    actions = arg_parse.parse_args()
-    utils_model = UtilsModel()
-
-    if 3 > actions.restore_slot > -1:
-        transition = None # actions.restore_transition # Create Transition object # TODO: Replace on "Transition" release
-        utils_model.activate_from_slot(actions.restore_slot, transition=transition)
-
-    if 3 > actions.save_slot > -1:
-        # create new snapshot and attach to slot
-        utils_model.create_snapshot_and_attach_to(actions.save_slot)
-
-    if actions.delete_autorun:
-        utils_model.delete_from_autorun()
-
-    if not actions.exit:
-
+def main() -> int:
+    args = arguments()
+    directory = Path(version.ENTRY_POINT_DIR) / "configs"
+    if args.list_transitions:
+        for key, preset in DataManager(directory).presets.items():
+            print(f"{key}\t{preset['name']}")
+        return 0
+    if args.delete_autorun:
+        register(None)
+    directory.mkdir(parents=True, exist_ok=True)
+    lock = QLockFile(str(directory / "desktop.lock"))
+    lock.setStaleLockTime(0)
+    if not lock.tryLock(0):
+        raise DesktopError("Positioner is already running or the configuration is locked")
+    try:
+        ops = Operations(DataManager(directory), RustDesktop())
         try:
-            #Added by cx_Freeze
-            import BUILD_CONSTANTS
+            result = execute(ops, args)
+        except (OSError, ValueError, DesktopError) as error:
+            if args.exit:
+                raise
+            logger.exception("Startup action failed")
+            result = Result(str(error), True)
+        if result:
+            logger.info("{}", result.message)
+        if args.exit:
+            return 2 if result and result.partial else 0
+        from src.positioner import run_gui
+        return run_gui(ops, args.min, result)
+    finally:
+        lock.unlock()
 
-            from contextlib import redirect_stdout, redirect_stderr
 
-            # redirect output to loguru
-            debug_stream = StreamToLogger(LogLevel.DEBUG)
-            error_stream = StreamToLogger(LogLevel.ERROR)
-            
-            with redirect_stdout(debug_stream), redirect_stderr(error_stream):
-                logger.trace("Running GUI in standalone mode")
-                run_gui(actions.min)
-
-        except ImportError:
-            logger.trace("Running GUI in source mode")
-            run_gui(actions.min)
-
-    else:
-        utils_model._data_man.prepare_exit()
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (OSError, ValueError, DesktopError) as error:
+        logger.exception("Positioner: {}", error)
+        sys.exit(1)

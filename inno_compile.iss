@@ -43,11 +43,13 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
+Source: "build\exe\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
+Source: "build\exe\frozen_application_license.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "build\exe\licenses\*"; DestDir: "{app}\licenses"; Flags: ignoreversion recursesubdirs
 Source: "build\exe\{#PositionerExeName}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "build\exe\python*.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "build\exe\*.json"; DestDir: "{app}"; Flags: ignoreversion
 Source: "build\exe\lib\*"; DestDir: "{app}\lib"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "build\exe\src\*"; DestDir: "{app}\src"; Flags: ignoreversion recursesubdirs createallsubdirs
 ; NOTE: Don't use "Flags: ignoreversion" on any shared system files
 
 [Icons]

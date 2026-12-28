@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Positioner — Save &amp; Restore Desktop Icon Layouts on Windows</title>
+  <meta name="description" content="Save and restore desktop icon positions on Windows 10 and 11. Switch layouts in one click with Positioner, a free, open-source utility. Try the browser demo.">
+  <link rel="canonical" href="https://s0d3s.github.io/Positioner/">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://s0d3s.github.io/Positioner/">
+  <meta property="og:title" content="Positioner — Windows moved your icons? Put them back in one click.">
+  <meta property="og:description" content="Save and restore Windows desktop icon layouts. Try the next version’s animated transitions in your browser, no installation needed.">
+  <meta property="og:image" content="https://s0d3s.github.io/Positioner/media/og.png">
+  <meta property="og:image:alt" content="Positioner quick panel with Work, Focus and Play layouts">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#041321">
+  <link rel="icon" href="mark.svg">
+  <link rel="stylesheet" href="style.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "Positioner",
+    "url": "https://s0d3s.github.io/Positioner/",
+    "description": "Free, open-source Windows desktop icon layout manager. Save icon positions, switch between snapshots and hide or show desktop icons.",
+    "operatingSystem": "Windows 10 or 11 (x64)",
+    "applicationCategory": "UtilitiesApplication",
+    "license": "https://github.com/s0d3s/Positioner/blob/master/LICENSE",
+    "sameAs": "https://github.com/s0d3s/Positioner",
+    "downloadUrl": "https://github.com/s0d3s/Positioner/releases/latest",
+    "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}
+  }
+  </script>
+  <script defer src="media/motion.js"></script>
+  <script defer src="site.js"></script>
+</head>
+<body>
+<header>
+  <a class="brand" href="#home"><img src="mark.svg" width="32" height="32" alt="">Positioner</a>
+  <nav aria-label="Main">
+    <a href="#demo">Try it</a><a href="#motion">Effects</a><a href="#studio">Studio</a>
+    <a href="#guides">Guides</a><a href="#faq">FAQ</a>
+  </nav>
+  <a class="button small" href="#download">Download ↓</a>
+</header>
+<main id="home">
+  <section class="hero">
+    <div class="intro">
+      <span class="tag"><i></i> Windows 10 &amp; 11 · x64</span>
+      <h1>Your desktop.<br><em>In perfect motion.</em></h1>
+      <p>Windows moved your icons? Save your desktop icon positions with Positioner and restore a layout in one click.</p>
+      <div class="actions"><a class="button primary" href="#download">Download for Windows ↓</a><a class="button" href="#demo">Try the demo</a></div>
+      <small>Free · <a href="https://github.com/s0d3s/Positioner">Open source ↗</a> · Portable ZIP available</small>
+    </div>
+    <div class="device" id="demo" tabindex="-1">
+      <div class="bar">
+        <span class="live"><i></i> Browser demo · Preview</span>
+        <div class="controls">
+          <button id="shuffle">Shuffle</button>
+          <button id="hide">Hide icons</button>
+          <button id="restore">Restore layout</button>
+        </div>
+      </div>
+      <div id="stage">
+        <div id="desktop" class="board"></div>
+        <canvas id="overlay" class="board" width="960" height="540" hidden aria-hidden="true"></canvas>
+        <div class="panel">
+          <div class="panel-head"><b>Positioner</b><span id="effect"></span></div>
+          <div class="slots">
+            <button data-layout="work"><span>Work</span></button>
+            <button data-layout="focus"><span>Focus</span></button>
+            <button data-layout="play"><span>Play</span></button>
+          </div>
+        </div>
+      </div>
+      <div class="bar bottom">
+        <span id="status" role="status">Icons scattered. Select Restore layout to bring them back.</span>
+        <button id="replay">↻ Replay</button>
+      </div>
+      <noscript>Enable JavaScript to try the desktop, or watch the video below.</noscript>
+    </div>
+    <p class="note">Sample icons only. Your desktop stays untouched. <a href="#download">Preview vs. download</a></p>
+  </section>
+  <section class="steps" aria-label="Save and restore your first desktop layout">
+    <article><h3>01 <span>Arrange</span></h3><p>Put your icons where you want them before Windows moves them.</p></article>
+    <article><h3>02 <span>Save</span></h3><p>Save a snapshot of the positions and pin it to a quick slot.</p></article>
+    <article><h3>03 <span>Restore</span></h3><p>Click the saved slot after a shuffle, or switch to a different layout.</p></article>
+  </section>
+  <section class="chapter" id="features">
+    <div class="eyebrow">Preview / Switch desktop icon layouts</div>
+    <h2>Work. Focus. <em>Play.</em></h2>
+    <p>Keep projects on the left, move distractions to the right or line up shortcuts across the top. Each slot shows a map of its saved layout.</p>
+    <div class="feature-grid">
+      <video id="film" playsinline controls muted loop preload="none" poster="media/poster.webp" aria-label="Disintegration restores Work, then switch to Focus and Play, gather and return">
+        <source src="media/hero.mp4" type="video/mp4">
+        <source src="media/hero.webm" type="video/webm">
+      </video>
+      <div id="stories" class="choices" aria-label="Product demonstrations">
+        <button data-film="hero" aria-pressed="true">See it in 14 seconds</button>
+        <button data-film="restore">Restore a scrambled desktop</button>
+        <button data-film="layout-switch">Switch quick slots</button>
+        <button data-film="hide-show">Gather, hide and bring back</button>
+        <button data-film="compact">Go compact</button>
+        <button data-film="studio">Edit curves in Studio</button>
+        <button data-film="presets">Customize &amp; share presets</button>
+        <button data-film="features">Explore desktop settings</button>
+        <button data-film="cli">Run a restore from the CLI</button>
+      </div>
+    </div>
+    <small>Positioner’s real rendering engine, with sample icons and mock UI data.</small>
+  </section>
+  <section class="chapter" id="motion">
+    <div class="eyebrow">Preview / Animate your desktop icons</div>
+    <h2>Make every move <em>yours.</em></h2>
+    <p>Watch Disintegration dissolve icons into particles, then try Silk, Vortex or Digital. Slow the movement down or compare it with Smooth.</p>
+    <div class="lab device">
+      <div id="presets" class="controls" aria-label="Transition presets"></div>
+      <div class="study-title"><strong id="selected"></strong><span id="duration"></span></div>
+      <p id="description"></p>
+      <div id="views">
+        <figure id="reference" hidden>
+          <canvas width="1280" height="720" aria-label="Smooth reference"></canvas>
+          <figcaption>Smooth</figcaption>
+        </figure>
+        <figure>
+          <img id="still" src="media/featured.webp" width="1280" height="720" loading="lazy" alt="Native effect close-up">
+          <canvas id="study" width="1280" height="720" hidden aria-label="Native transition frames"></canvas>
+          <figcaption id="comparisonLabel" hidden></figcaption>
+        </figure>
+      </div>
+      <div class="transport">
+        <button id="play">Play</button>
+        <input type="range" id="seek" min="0" max="1000" value="0" aria-label="Preview timeline">
+        <output for="seek" id="clock"></output>
+        <label>Speed <select id="speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option></select></label>
+        <label>Scene <select id="pattern"><option value="closeup">Close-up</option><option value="desktop">Desktop</option><option value="showcase">Coordinated</option></select></label>
+        <label><input id="compare" type="checkbox"> Compare Smooth</label>
+      </div>
+    </div>
+    <small><span id="origin" role="status"></span> · <a id="movie">Open 60 fps video ↗</a></small>
+  </section>
+  <section class="chapter" id="studio">
+    <div class="eyebrow">Preview / Positioner Studio</div>
+    <h2>Design the <em>details.</em></h2>
+    <p>Design custom transitions with Bézier curves and keyframes. Preview a move without touching the desktop, then share your preset as JSON.</p>
+    <div class="tour">
+      <div class="choices" id="tour">
+        <button data-shot="layouts" aria-pressed="true">Layout library</button>
+        <button data-shot="transitions">Timeline &amp; preview</button>
+        <button data-shot="curves">Bézier curves &amp; keyframes</button>
+        <button data-shot="advanced">Effect envelopes</button>
+        <button data-shot="files">Import &amp; export</button>
+        <button data-shot="displays">Display planning</button>
+        <button data-shot="recovery">Recovery</button>
+        <button data-shot="flags">Desktop features</button>
+        <button data-shot="settings">Appearance &amp; startup</button>
+      </div>
+      <figure>
+        <a id="enlarge" href="media/layouts.webp" target="_blank" rel="noopener" aria-label="Open full-size Studio capture">
+          <img id="shot" loading="lazy" src="media/layouts.webp" alt="Studio layout library">
+        </a>
+        <figcaption id="annotation" aria-live="polite">Search saved layouts, inspect their icon maps and assign up to three quick slots.</figcaption>
+      </figure>
+    </div>
+  </section>
+  <section class="chapter">
+    <div class="eyebrow">Preview / Multiple monitors and recovery</div>
+    <h2>From the desk <em>to the road.</em></h2>
+    <div class="cards">
+      <article>
+        <video controls playsinline muted loop preload="none" src="media/displays.mp4" poster="media/displays.webp" aria-label="Simulated laptop and dual monitor arrangements"></video>
+        <h3>Plan for each screen</h3>
+        <p>Use physical pixels, reserve grid cells, fit to the work area or move to your primary display.</p>
+      </article>
+      <article>
+        <video controls playsinline muted loop preload="none" src="media/reconnect.mp4" poster="media/layouts.webp" aria-label="Simulated restoration on display reconnection"></video>
+        <h3>Reconnect and restore</h3>
+        <p>Opt in to a layout when its displays reconnect, or choose a quick slot to restore at sign-in.</p>
+      </article>
+      <article>
+        <video controls playsinline muted loop preload="none" src="media/recovery.mp4" poster="media/recovery.webp" aria-label="Simulated undo after restoring Play"></video>
+        <h3>Change your mind</h3>
+        <p>Undo a verified restore, inspect partial results or recover a protected layout after an interrupted move.</p>
+      </article>
+    </div>
+    <small>Explorer’s Auto Arrange and Snap to Grid can override placement. Display IDs may change. Mixed-DPI and cross-display effects are experimental.</small>
+  </section>
+  <section class="chapter" id="guides">
+    <div class="eyebrow">Windows guides</div>
+    <h2>Keep your icons <em>in place.</em></h2>
+    <div class="cards">
+      <a class="guide-link" href="guides/save-desktop-icon-positions.html">Save and restore desktop icon positions in Windows 11 ↗</a>
+      <a class="guide-link" href="guides/desktop-icons-keep-moving.html">Why Windows keeps moving your desktop icons ↗</a>
+      <a class="guide-link" href="guides/multiple-monitor-layouts.html">Manage desktop layouts across multiple monitors ↗</a>
+    </div>
+  </section>
+  <section class="chapter faq" id="faq">
+    <div class="eyebrow">Frequently asked questions</div>
+    <h2>Before you <em>start.</em></h2>
+    <details><summary>What is Positioner and what does it save?</summary>
+      <p>Positioner is a free, open-source desktop icon layout manager for Windows 10 and 11. It saves icon positions, not copies of your files. You can only restore an arrangement you previously saved.</p></details>
+    <details><summary>Can I restore a layout at sign-in?</summary>
+      <p>Yes. Save a snapshot, assign it to a quick slot and select that slot for startup restoration. Test the slot manually first.</p></details>
+    <details><summary>Can I hide icons for a presentation?</summary>
+      <p>Yes. Use the hide/show control before sharing your screen, then show the icons again when you finish. Hiding icons does not close open windows.</p></details>
+    <details><summary>Why do restored icons snap to different positions?</summary>
+      <p>Right-click the desktop and check View. Auto arrange icons can override saved positions, and Align icons to grid can round them. <a href="guides/desktop-icons-keep-moving.html">Troubleshoot icon placement</a>.</p></details>
+    <details><summary>Can I use Positioner with a laptop and an external display?</summary>
+      <p>Save separate layouts for docked and undocked use. The preview also offers opt-in restoration when a display configuration reconnects. <a href="guides/multiple-monitor-layouts.html">Set up both layouts</a>.</p></details>
+    <details><summary>Do I need to use animations?</summary>
+      <p>No. In the next version of the Windows app, choose Instant to skip desktop animations. Reduce interface motion controls the app’s own interface separately. The browser demo respects your device’s reduced-motion preference.</p></details>
+    <details><summary>Where can I inspect the code or report a problem?</summary>
+      <p>Positioner is free and open source under AGPL-3.0. <a href="https://github.com/s0d3s/Positioner">Browse the source</a> or <a href="https://github.com/s0d3s/Positioner/issues">report an issue</a> with the version and steps to reproduce it.</p></details>
+  </section>
+  <section class="chapter outro" id="download">
+    <div class="eyebrow">Windows 10 / 11 · x64</div>
+    <h2>Download <em>Positioner.</em></h2>
+    <p>Save and restore icon positions, switch snapshots and hide icons. Choose the installer for a standard setup or extract the portable ZIP to a writable folder.</p>
+    <div class="actions">
+      <a class="button primary" id="installer" href="https://github.com/s0d3s/Positioner/releases/latest">Find installer on GitHub ↗</a>
+      <a class="button" id="portable" href="https://github.com/s0d3s/Positioner/releases/latest">Find portable ZIP ↗</a>
+    </div>
+    <p><a id="release" href="https://github.com/s0d3s/Positioner/releases/latest">Latest release &amp; changelog ↗</a></p>
+    <small><strong>Preview vs. download:</strong> The demo shows the next version. Studio, shader effects and automatic display reconnection are preview features. Check the release notes before installing.</small>
+  </section>
+</main>
+<footer><a class="brand" href="#home">Positioner</a><a href="https://github.com/s0d3s/Positioner/blob/master/docs/guide.md">Preview guide</a><a href="https://github.com/s0d3s/Positioner">GitHub ↗</a><a href="LICENSE.txt">AGPL-3.0</a><a href="media/OFL.txt">Orbitron font license</a></footer>
+</body>
+</html>

@@ -1,0 +1,133 @@
+name: Positioner promo
+
+on:
+  pull_request:
+    paths: [website/**, tools/promo/**, tools/ui/**, src/**, LICENSE, README.md, version.json, uv.lock, .github/workflows/promo.yml]
+  push:
+    branches: [master]
+    paths: [website/**, tools/promo/**, tools/ui/**, src/**, LICENSE, README.md, version.json, uv.lock, .github/workflows/promo.yml]
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      target:
+        type: choice
+        options: [all, website, readme, gallery, banners, capture]
+        default: all
+        description: Media to regenerate (only all can deploy)
+      publish:
+        type: boolean
+        default: false
+        description: Publish a complete build from master
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      TARGET: ${{ inputs.target || 'all' }}
+      PUBLISH: ${{ github.event_name == 'push' || (github.event_name == 'release' && !github.event.release.prerelease) || (inputs.publish && inputs.target == 'all' && github.ref == 'refs/heads/master') }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: astral-sh/setup-uv@v7
+      - name: Install media tools
+        run: |
+          if (!(Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg --no-progress -y
+          }
+          ffmpeg -version
+          ffprobe -version
+      - name: Reuse rendered media for website-only edits
+        if: env.TARGET == 'all' && (github.event_name == 'push' || github.event_name == 'pull_request')
+        uses: actions/cache@v4
+        id: media
+        with:
+          key: promo-${{ runner.os }}-${{ hashFiles('src/**', 'tools/ui/**', 'tools/promo/**', 'uv.lock', 'version.json', 'pyproject.toml', '.github/workflows/promo.yml') }}
+          path: |
+            artifacts/promo/site/media
+            artifacts/promo/captures
+            artifacts/promo/contact.png
+            artifacts/promo/social
+            artifacts/promo/*.zip
+      - name: Test with fakes
+        run: uv run --locked python -m unittest discover -s tests
+      - name: Check out matching renderer sources
+        if: steps.media.outputs.cache-hit != 'true' && env.TARGET != 'capture' && env.TARGET != 'banners'
+        uses: actions/checkout@v4
+        with:
+          repository: s0d3s/rusty-desktop-icons
+          ref: 4541a0953e26d611439284c4baabf691dc8dc60f
+          path: artifacts/rdi-source
+          persist-credentials: false
+      - name: Generate or validate promo package
+        env:
+          RDI_SOURCE: artifacts\rdi-source
+          TAG: ${{ github.event.release.tag_name }}
+          CACHED: ${{ steps.media.outputs.cache-hit }}
+        run: |
+          $version = if ($env:TAG) { @('--version', $env:TAG) } else { @() }
+          if ($env:CACHED -eq 'true') {
+            uv run --locked python -m tools.promo validate
+          } elseif ($env:TARGET -in 'all','website','readme') {
+            uv run --locked python -m tools.promo build --warp --target $env:TARGET @version
+          } else {
+            uv run --locked python -m tools.promo $env:TARGET --warp
+          }
+      - name: Resolve latest published downloads
+        if: env.PUBLISH == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $release = gh api "repos/$env:GITHUB_REPOSITORY/releases/latest" | ConvertFrom-Json
+          if (!$release.tag_name) { throw 'No published stable release' }
+          if ($env:GITHUB_EVENT_NAME -eq 'release') {
+            for ($retry=0; $retry -lt 20; $retry++) {
+              if (($release.assets.name -contains 'positioner_installer_x64.exe') -and
+                  ($release.assets.name -contains 'positioner_installer_x64.zip')) { break }
+              Start-Sleep -Seconds 15
+              $release = gh api "repos/$env:GITHUB_REPOSITORY/releases/latest" | ConvertFrom-Json
+            }
+          }
+          $release | ConvertTo-Json -Depth 10 | Set-Content artifacts\promo\release.json -Encoding utf8
+          uv run --locked python -m tools.promo site --release-json artifacts\promo\release.json
+      - name: Upload review materials
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: promo-${{ github.run_id }}
+          path: |
+            artifacts/promo/site
+            artifacts/promo/contact.png
+            artifacts/promo/captures
+            artifacts/promo/*.zip
+            artifacts/promo/social/*.png
+          retention-days: 14
+      - uses: actions/upload-pages-artifact@v3
+        if: env.PUBLISH == 'true'
+        with:
+          path: artifacts/promo/site
+
+  deploy:
+    needs: render
+    if: github.event_name == 'push' || (github.event_name == 'release' && !github.event.release.prerelease) || (inputs.publish && inputs.target == 'all' && github.ref == 'refs/heads/master')
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: publish

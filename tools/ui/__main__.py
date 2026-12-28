@@ -43,10 +43,13 @@ def arguments() -> argparse.Namespace:
     if args.scenario == "high-dpi" and args.scale is None:
         args.scale = 2
     if not args.window:
-        if args.scenario in ("empty-snapshots", "locked-snapshot", "long-names", "many-snapshots"):
+        if args.scenario in ("empty-snapshots", "locked-snapshot", "long-names", "many-snapshots",
+                             "transition-preview", "dense-preview"):
             args.window = "snapshots"
-        elif args.scenario == "startup-restore":
+        elif args.scenario in ("startup-restore", "custom-gather"):
             args.window = "app-settings"
+        elif args.scenario in ("experimental-active", "experimental-expanded"):
+            args.window = "desktop-flags"
         else:
             args.window = "main"
     return args

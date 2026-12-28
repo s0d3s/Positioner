@@ -1,112 +1,86 @@
 <div align="center">
 
-<img src="https://github.com/s0d3s/Positioner/blob/media_storage/distribution/main/positioner_top_banner.svg" alt="Positioner header logo" height=300/>
+[![Positioner — Your desktop. In perfect motion.](https://s0d3s.github.io/Positioner/media/readme/banner.webp)](https://s0d3s.github.io/Positioner/)
 
-### TOOL FOR SAVING, RESTORING AND MANAGING DESKTOP ICONS
+# Positioner — Save and restore Windows desktop icon layouts
 
-![shield-downloads-count]
-![](https://img.shields.io/github/v/release/s0d3s/Positioner?include_prereleases)
-![shield-windows-only]
+**Windows moved your icons? Put them back in one click.**
 
-[About](#why-positioner) ● 
-[Features](#-----features--) ● 
-[Installation](#-installation) ● 
-[Article](https://medium.com/@s0d3s/how-to-save-the-position-of-icons-on-the-desktop-and-what-is-positioner-app-f564cde01360)
-  
-[![shield-download]](../../releases/latest)
+Positioner is a free, open-source desktop icon layout manager for Windows 10 and 11.
+Save icon positions, switch between snapshots and hide icons for a presentation.
+
+**[Download for Windows](https://github.com/s0d3s/Positioner/releases/latest)** · **[Try the browser demo](https://s0d3s.github.io/Positioner/#demo)** · **[Quick start](#save-your-first-layout)**
+
+![Windows 10 and 11 x64](https://img.shields.io/badge/Windows_10_%26_11-x64-157ba3)
+[![Latest release](https://img.shields.io/github/v/release/s0d3s/Positioner)](https://github.com/s0d3s/Positioner/releases/latest)
+![Downloads](https://img.shields.io/github/downloads/s0d3s/Positioner/total)
+
+**In the download:** Save and restore snapshots, use quick slots and hide or show icons.<br>
+**In the preview:** Studio, shader effects and automatic restore when displays reconnect.
+
+[![Scattered icons dissolve and reappear on the left for Work, on the right for Focus and across the top for Play](https://s0d3s.github.io/Positioner/media/readme/hero.webp)](https://s0d3s.github.io/Positioner/#demo)
+
+*Preview with sample icons. [Try restoring the desktop yourself](https://s0d3s.github.io/Positioner/#demo) — no installation or access to your desktop.*
+
 </div>
 
-## Why Positioner?
+## Save your first layout
 
-<img align="right" src="https://github.com/s0d3s/Positioner/blob/media_storage/distribution/main/main_presentation.gif" width="250" height="300"/>
-<div align="left">
-  
-Has it ever happened in your life, that you finally put your legion of desktop icons onto their positions, sorted them by meaning/color, **BUT** at the next start, Windows treacherously mixed your icons with quantum wind?
+1. [Download Positioner](https://github.com/s0d3s/Positioner/releases/latest) for **Windows 10 or 11 x64**. Run the installer or extract the entire portable ZIP to a writable folder.
+2. Arrange your desktop icons the way you like.
+3. Save a snapshot and assign it to a quick slot.
+4. Click that slot whenever you want the layout back.
 
-It happened to me. This was the initial reason for the development.
+Save **before** a shuffle. Positioner restores a layout you captured, not an arrangement Windows has already forgotten.
 
-`Positioner` - will help not only restore the same layout, but also create several `snapshots` of the desktop, with your settings, and switch between them.
-</div>
+## One desktop, different jobs
 
+| When you… | Use Positioner to… |
+| --- | --- |
+| Restart Windows | Restore a saved layout manually or at sign-in. |
+| Unplug a monitor | Switch between [laptop and desk layouts](https://s0d3s.github.io/Positioner/guides/multiple-monitor-layouts.html). |
+| Share your screen | Hide desktop icons, then show them again. |
+| Change projects | Keep different arrangements and switch with a quick slot. |
 
-<div>
-  <a href="https://medium.com/@s0d3s/how-to-save-the-position-of-icons-on-the-desktop-and-what-is-positioner-app-f564cde01360"> 
-     <img align="right" src="https://img.shields.io/badge/Read_on_Medium-12100E?style=for-the-badge&logo=medium&logoColor=white"/>
-  </a>
-  
-  <h2 align="left">
-    ✨ Features
-  </h2>
-</div> 
+## Preview: desktop icons in motion
 
-> ⚠ Positioner is now at the alpha-stage, so exist some nuances.<br>
-> For example, the next few releases will work in single-threaded mode, in order<br>to facilitate testing (that is, when executing a command, the GUI will freeze)
+[![Native close-ups: Disintegration and Silk above Vortex and Digital](https://s0d3s.github.io/Positioner/media/readme/gallery.webp)](https://s0d3s.github.io/Positioner/#motion)
 
-* Save/restore icons position
+Watch a folder dissolve into particles and reassemble at its saved position.
+[Slow down Disintegration, Silk, Vortex or Digital](https://s0d3s.github.io/Positioner/#motion)
+and compare each with Smooth. Prefer no animation? The next Windows version also offers **Instant** placement.
 
-  <img height="200" width="500" align="center" src="https://github.com/s0d3s/Positioner/blob/media_storage/distribution/main/exmp_save_restore.gif"/>
-  
-* Attach `snapshots` to quick slots
+### Design a transition in Studio
 
-  <img height="200" width="500" align="center" src="https://github.com/s0d3s/Positioner/blob/media_storage/distribution/main/exmp_attach_to_slot.gif"/>
-  
-* Change desktop view(`flags`)
+[![Studio curve editor and off-screen transition timeline](https://s0d3s.github.io/Positioner/media/readme/studio.webp)](https://s0d3s.github.io/Positioner/#studio)
 
-  <img height="200" width="500" align="center" src="https://github.com/s0d3s/Positioner/blob/media_storage/distribution/main/exmp_desktop_flags.gif"/>
-  
-* Quick button for hide\show icons
+Edit curves and keyframes, then scrub the timeline without moving your icons.
+Share a [JSON preset](docs/guide.md#transition-presets), automate a [CLI restore](docs/guide.md#cli)
+or undo a verified move. [Explore the preview guide](docs/guide.md).
 
-  <img height="200" width="500" align="center" src="https://github.com/s0d3s/Positioner/blob/media_storage/distribution/main/exmp_hide_show.gif"/>
-  
-* Restore icons position on OS startup
+## Frequently asked questions
 
-* Set custom `snapshot` name
-  
-* Create & use your own transition(the logic by which the icons move from point to point)
-  > Now this feature is available, but only in manual mode (it is not displayed in the GUI).<br>
-  > To create your own transition, modify the file `src/movement_transitions/default_transition.py`.<br>
-  > You can do this before "compiling" or after installation.
+**Does Positioner back up my files?**
 
-## 💽 Installation
+No. A snapshot records desktop icon positions, not file contents. [How to save and restore positions](https://s0d3s.github.io/Positioner/guides/save-desktop-icon-positions.html).
 
-You can use `Positioner` in two ways:
- - Install and use as a standalone programm
- - Download source code, install dependencies and run as python script
+**Why do icons move after a restore?**
 
-> ❗ NOTE:
->   If you have too many icons on your desktop, then the transition may not be smooth.<br>
->   This is a Windows bug (which cannot be bypassed at the Positioner level), however,<br>
->   this process can be facilitated by turning off the flag responsible for displaying file names.
+Explorer's Auto arrange icons can override placement. Align icons to grid can round coordinates.
+[Check Windows settings](https://s0d3s.github.io/Positioner/guides/desktop-icons-keep-moving.html).
 
+**Can I use multiple monitors?**
 
-### Standalone Installation
+Save a layout for each setup. The preview adds display planning and opt-in restore on reconnect.
+Display IDs can change, and mixed-DPI and cross-display effects are experimental.
 
- - Download installer from [latest release page](../../releases/latest)
- - Run and install
-   > ~~⚠ If installed in Program Files, you will need administrator rights to run `Positioner`~~
+**Do I need to install Positioner?**
 
- - Use `Positioner`!
-   > Optional: Press ⭐ on the github page😉
+No. Choose the portable ZIP from the release assets. The browser demo uses sample icons only.
 
-### Run from source on Windows
+## Get Positioner
 
-Install [uv](https://docs.astral.sh/uv/getting-started/installation/)
+**[Download the latest release and read the changelog](https://github.com/s0d3s/Positioner/releases/latest)**.
+Upgrading? [Keep your existing layouts](docs/guide.md#existing-installations).
 
-For the **real desktop application**, install the Visual Studio Build Tools
-with Desktop development with C++ and a Windows SDK. Build the native extension
-once, and rebuild it after changes to the C++ source or Python ABI:
-
-```powershell
-uv sync --locked --group build
-uv run --locked --group build python setup.py build_ext
-uv run --locked python main.py
-```
-
-`uv run --locked --group build python setup.py build` creates the standalone
-application in `build\exe`.
-
-
-[cat]: https://cataas.com/cat/says/Positioner
-[shield-downloads-count]: https://img.shields.io/github/downloads/s0d3s/Positioner/total?cacheSeconds=1800
-[shield-windows-only]: https://img.shields.io/badge/-Windows%20only-555?logoWidth=40&logo=windows&logoColor=0078D6
-[shield-download]: https://img.shields.io/badge/%E2%80%8C[Latest]-Download-green?style=for-the-badge&logo=data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0idXRmLTgiPz4NCjxzdmcgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPg0KPHBhdGggZD0iTTYgMjFIMThNMTIgM1YxN00xMiAxN0wxNyAxMk0xMiAxN0w3IDEyIiBzdHJva2U9IiM5N2NhMDAiIHN0cm9rZS13aWR0aD0iNCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+DQo8L3N2Zz4=
+[Report a problem](https://github.com/s0d3s/Positioner/issues) · [Run from source](docs/guide.md#run-from-source-on-windows) · [Generate promo media](docs/promo.md) · [AGPL-3.0](LICENSE)

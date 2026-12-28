@@ -35,7 +35,7 @@ def compile_installer(inno_def_args: dict, run_inno_command, inno_config="inno_c
     print("\n+++++ Compile via command:\n" +
           f"> {run_command}\n")
 
-    subprocess.run(run_command)
+    subprocess.run(run_command, check=True)
 
 
 if __name__ == "__main__":

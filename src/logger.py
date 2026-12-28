@@ -1,6 +1,5 @@
 import os
 import sys
-from enum import StrEnum
 from datetime import datetime, timedelta
 
 from loguru import logger
@@ -50,31 +49,6 @@ def prepare_logger():
         encoding="utf-8",
         level="TRACE",
     )
-
-
-class LogLevel(StrEnum):
-    TRACE = "TRACE"
-    DEBUG = "DEBUG"
-    INFO = "INFO"
-    SUCCESS = "SUCCESS"
-    WARNING = "WARNING"
-    ERROR = "ERROR"
-    CRITICAL = "CRITICAL"
-
-
-class StreamToLogger:
-    """
-    Stub to redirects its write method to Loguru's logger.
-    """
-    def __init__(self, level=LogLevel.DEBUG):
-        self._level = level
-
-    def write(self, buffer):
-        for line in buffer.rstrip().splitlines():
-            logger.opt(depth=1).log(self._level, line.rstrip())
-
-    def flush(self):
-        pass
 
 
 prepare_logger()

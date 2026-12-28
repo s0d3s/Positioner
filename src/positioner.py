@@ -1,114 +1,110 @@
-from PySide6 import Path, QtCore
-from PySide6.QtGui import QAction, QCursor
-from PySide6.QtQml import QQmlApplicationEngine
-from PySide6.QtCore import QtMsgType
-
-import PySide6.QtWidgets as QtWidgets
-import PySide6.QtGui as QtGui
 import sys
+from pathlib import Path
+from typing import Optional
 
-import version
+from PySide6.QtCore import Qt, QTimer, QUrl
+from PySide6.QtGui import QFontDatabase, QIcon
+from PySide6.QtQml import QQmlApplicationEngine
+from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
-from src.qml_connections import snapshots_list_model, desktop_flags_model, app_settings_model, utils_model
-from src.logger import LogLevel, logger
-
-def qt_message_handler(mode, context, message):
-    qt_log_level_map = {
-        QtMsgType.QtDebugMsg: LogLevel.DEBUG,
-        QtMsgType.QtInfoMsg: LogLevel.INFO,
-        QtMsgType.QtWarningMsg: LogLevel.WARNING,
-        QtMsgType.QtCriticalMsg: LogLevel.ERROR,
-        QtMsgType.QtFatalMsg: LogLevel.CRITICAL,
-    }
-    correct_level = qt_log_level_map.get(mode, LogLevel.DEBUG)
-
-    def get_right_name_part(path: str) -> str:
-        return path.rsplit("/", 1)[-1]
-    
-    logger.opt(depth=1).log(
-        correct_level,
-        f"{message} ({get_right_name_part(context.file)}:{context.line})"
-    )
+from .operations import Operations, Result
+from .qml_connections.studio import Studio
+from .qml_connections.updates import ReleaseChecker
 
 
-def run_gui(start_minimized=False):
-    ui_dir_path = Path(__file__).parent / "positioner_ui"
+def tray_menu(menu: QMenu, studio: Studio, window, app: QApplication) -> None:
+    state = studio.state
+    menu.clear()
 
-    QtCore.qInstallMessageHandler(qt_message_handler)
-    app = QtWidgets.QApplication(sys.argv)
+    def show():
+        studio.showMainWindow = True
+        window.showNormal()
+        window.raise_()
+        window.requestActivate()
+
+    def command(parent, name, action, args, enabled=True):
+        item = parent.addAction(name)
+        item.setEnabled(enabled and not state["busy"])
+        item.triggered.connect(lambda checked=False: studio.run(action, args))
+        return item
+
+    menu.addAction("Show control panel").triggered.connect(show)
+    toggle = "Show icons" if state["hidden"] else "Recover desktop" if state["recovery"] else "Hide icons"
+    command(menu, toggle, "toggle", {})
+    menu.addSeparator()
+    for index, slot in enumerate(state["slots"]):
+        title = f"{index + 1}. {slot['name'].replace('&', '&&')}"
+        item = command(menu, title, "restore", {"id": slot["id"]}, bool(slot["id"]) and not state["recovery"])
+        item.setCheckable(True)
+        item.setChecked(slot["active"])
+    menu.addSeparator()
+    transitions = menu.addMenu("Transition")
+    for preset in state["presets"]:
+        item = command(transitions, preset["name"], "settings", {"preset": preset["id"]})
+        item.setCheckable(True)
+        item.setChecked(preset["id"] == state["settings"]["preset"])
+    save = menu.addMenu("Save current layout")
+    for index, slot in enumerate(state["slots"]):
+        command(save, f"{index + 1}. {slot['name']}", "save", {"slot": index}, not state["recovery"])
+    command(menu, "Undo last restore", "undo", {}, state["undo"])
+    menu.addAction("Open Positioner Studio").triggered.connect(
+        lambda: window.setProperty("showSnaphotsSettingWindow", True))
+    menu.addAction("Settings").triggered.connect(lambda: window.setProperty("showAppSettingWindow", True))
+    menu.addSeparator()
+    menu.addAction("Quit").triggered.connect(app.quit)
+
+
+def run_gui(ops: Operations, minimized: bool, initial: Optional[Result]) -> int:
+    ui = Path(__file__).parent / "positioner_ui"
+    app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
-
-    app_icon = QtGui.QIcon(str(ui_dir_path / "assets" / "favicon_positioner.ico"))
-    app.setWindowIcon(app_icon)
-
-    QtGui.QFontDatabase.addApplicationFont(str(ui_dir_path / "fonts" / "Orbitron.ttf"))
-
+    app.setWindowIcon(QIcon(str(ui / "assets" / "favicon_positioner.ico")))
+    QFontDatabase.addApplicationFont(str(ui / "fonts" / "Orbitron.ttf"))
+    studio = Studio(ops, minimized, initial)
+    updates = ReleaseChecker(app)
     engine = QQmlApplicationEngine()
+    try:
+        engine.addImageProvider("frames", studio.frames)
+        engine.setInitialProperties({"studio": studio, "updates": updates})
+        engine.load(QUrl.fromLocalFile(str(ui / "App.qml")))
+        if not engine.rootObjects():
+            return 1
+        window = engine.rootObjects()[0]
+        studio.panel = window
+        tray = QSystemTrayIcon(app.windowIcon(), app)
+        tray.setToolTip("Positioner")
+        menu = QMenu()
+        menu.aboutToShow.connect(lambda: tray_menu(menu, studio, window, app))
+        tray.setContextMenu(menu)
 
-    s_l_m = snapshots_list_model.SnapshotsListModel()
-    d_f_m = desktop_flags_model.DesktopFlagsModel()
-    a_s_m = app_settings_model.AppSettingsModel()
-    a_s_m.showMainWindow = not (start_minimized or a_s_m.startMinimized)
-    a_s_m.appVersionStr = f"v{version.version}"
-    a_s_m.appHomePage = version.home_page
-    utils_m = utils_model.UtilsModel()
+        def activate(reason):
+            if reason == QSystemTrayIcon.ActivationReason.Trigger:
+                studio.showMainWindow = True
+                window.showNormal()
+                window.raise_()
+                window.requestActivate()
 
-    root_context = engine.rootContext()
-    root_context.setContextProperty("snapshotsListModel", s_l_m)
-    root_context.setContextProperty("desktopFlagsModel", d_f_m)
-    root_context.setContextProperty("appSettingsModel", a_s_m)
-    root_context.setContextProperty("utilsModel", utils_m)
+        tray.activated.connect(activate)
+        studio.feedback.connect(lambda text: tray.showMessage("Positioner", text))
+        tray.show()
+        refresh = QTimer(singleShot=True, interval=250)
+        refresh.timeout.connect(lambda: studio.run("refresh", {}))
+        app.applicationStateChanged.connect(
+            lambda state: refresh.start() if state == Qt.ApplicationState.ApplicationActive else refresh.stop())
+        displays = QTimer(singleShot=True, interval=1500)
+        displays.timeout.connect(lambda: displays.start() if studio.state["busy"] else studio.run("displays", {}))
 
-    # Tray icon
+        def watch_screen(screen):
+            screen.geometryChanged.connect(lambda rect: displays.start())
+            screen.logicalDotsPerInchChanged.connect(lambda dpi: displays.start())
 
-    tray = QtWidgets.QSystemTrayIcon()
-    tray.setIcon(app_icon)
-    tray.setVisible(True)
-
-    menu = QtWidgets.QMenu()
-
-    temp_list = [] # addAction steal ref
-
-    toggle_eye = QAction("Toggle 👁")
-    toggle_eye.triggered.connect(lambda: s_l_m.hideShowButtonClicked())
-    menu.addAction(toggle_eye)
-
-    for i in range(3):
-        action = QAction(f"Restore #{i+1}")
-        action.triggered.connect(lambda _=None, ind=i: s_l_m.restoreSnapshotFromSlot(ind))
-        temp_list.append(action)
-        menu.addAction(action)
-
-    quit = QAction("Quit")
-    quit.triggered.connect(app.quit)
-    menu.addAction(quit)
-    
-    def show_main_window(reason):
-        if reason == tray.ActivationReason.Trigger:
-            setattr(a_s_m, "showMainWindow", False)
-            setattr(a_s_m, "showMainWindow", True)
-        elif reason == tray.ActivationReason.Context:
-            # Right click → show context menu
-            tray_and_menu_height = 145
-            pos = QCursor.pos()
-            pos.setY(pos.y() - tray_and_menu_height)  # slight offset
-            menu.popup(pos)
-
-    tray.activated.connect(show_main_window)
-
-    qml_file = ui_dir_path / "App.qml"
-    engine.load(qml_file)
-
-    if not engine.rootObjects():
-        sys.exit(-1)
-
-    
-    logger.trace("GUI prepared, entering main loop")
-    code = app.exec()
-    logger.trace("Exiting GUI main loop. Code: {}", code)
-    utils_m._data_man.prepare_exit()
-    sys.exit(code)
-
-
-if __name__ == "__main__":
-    run_gui()
+        for screen in app.screens():
+            watch_screen(screen)
+        app.screenAdded.connect(watch_screen)
+        app.screenAdded.connect(lambda screen: displays.start())
+        app.screenRemoved.connect(lambda screen: displays.start())
+        studio.run("refresh", {})
+        updates.start()
+        return app.exec()
+    finally:
+        studio.shutdown()

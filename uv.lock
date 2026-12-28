@@ -742,12 +742,15 @@ wheels = [
 
 [[package]]
 name = "positioner"
-version = "0.8.7a1"
+version = "1.0.13a1"
 source = { virtual = "." }
 dependencies = [
     { name = "loguru" },
+    { name = "packaging", version = "26.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.10'" },
+    { name = "packaging", version = "26.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.10'" },
     { name = "pyside6", version = "6.10.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.10'" },
     { name = "pyside6", version = "6.12.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.10'" },
+    { name = "rusty-desktop-icons", marker = "sys_platform == 'win32'" },
 ]
 
 [package.dev-dependencies]
@@ -762,7 +765,9 @@ build = [
 [package.metadata]
 requires-dist = [
     { name = "loguru" },
+    { name = "packaging" },
     { name = "pyside6", specifier = ">=6.8,<7" },
+    { name = "rusty-desktop-icons", marker = "sys_platform == 'win32'", specifier = "==0.2.30" },
 ]
 
 [package.metadata.requires-dev]
@@ -1021,6 +1026,23 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/fe/6d/a1ee6860ae7ba601e81e2f050668e8c9bb4fb3d495545ac6eff7d4bb0f13/python_msilib-0.7.4-cp315-cp315t-win32.whl", hash = "sha256:23b052fa063e9ec1ef7a09ede426c13a9043eb1838fdbf6a4c4b40ba7e5f4989", size = 72407, upload-time = "2026-12-05T09:09:22.033Z" },
     { url = "https://files.pythonhosted.org/packages/88/02/37897b7f986a9f783486745c9818e2c249e444709ea75ad5acab21f8d3f9/python_msilib-0.7.4-cp315-cp315t-win_amd64.whl", hash = "sha256:ef572685d6af15362fee7fd4e3d7009afc11728724d0ff07e1e431ec3864f3a8", size = 73901, upload-time = "2026-12-05T09:09:23.245Z" },
     { url = "https://files.pythonhosted.org/packages/96/3a/ca0c3989b04f9f94349312ea41ba4257fb11c28b9cc6307ad6fe02d73c05/python_msilib-0.7.4-cp315-cp315t-win_arm64.whl", hash = "sha256:25eaa7d7e21d15a78f1b21974c70cd24214c53dfe618383cd01794a9e73a56e7", size = 73263, upload-time = "2026-12-05T09:09:24.208Z" },
+]
+
+[[package]]
+name = "rusty-desktop-icons"
+version = "0.2.30"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "loguru" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/de/4c/00e2615f1a10ecdfa5cc9e0d8b66354342f9db8d643b84bda34a92ea7f3f/rusty_desktop_icons-0.2.30.tar.gz", hash = "sha256:2acca948935910a2f7e7497d46debc00da9af98903ae1d4aaa492eb4f02d60a2", size = 278425, upload-time = "2026-09-26T12:57:42.113Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/af/39/516c7f70bd32a6b7e01cb11bf9be09e85e1cfa9bd89114d2ecbd1bbf2a80/rusty_desktop_icons-0.2.30-cp310-cp310-win_amd64.whl", hash = "sha256:bbcb7093e69e42ada32bb8f68ebae4a1f32bce7dc0358e268c7fb7ca4fc6ea90", size = 1054897, upload-time = "2026-09-26T12:57:32.776Z" },
+    { url = "https://files.pythonhosted.org/packages/cf/42/d73bc1f5022b1864c9a10c5ebd58007945c7a3167ff07fc94888e88c8367/rusty_desktop_icons-0.2.30-cp311-cp311-win_amd64.whl", hash = "sha256:6d793617267138a8a2dc2bd9ef971db964d8b40f7f104847061c64d0d69b3500", size = 1055078, upload-time = "2026-09-26T12:57:34.505Z" },
+    { url = "https://files.pythonhosted.org/packages/22/73/1186308e64558adbb1447fb2dee3b9bf17c4031ae47317e088e59e37dec7/rusty_desktop_icons-0.2.30-cp312-cp312-win_amd64.whl", hash = "sha256:17866aa9e46d8d36a87f7827e81a2f1dcd039315374cafa3cec58ff7a1297e1f", size = 1050186, upload-time = "2026-09-26T12:57:36.176Z" },
+    { url = "https://files.pythonhosted.org/packages/09/c8/87cc17fa8100d5a9de4c6336f68601e3bd618606d124fe16a4182ff3ed9b/rusty_desktop_icons-0.2.30-cp313-cp313-win_amd64.whl", hash = "sha256:486a29d04216e31c027ce9df7f6e4078b8cbee7e162e541a104f4c5f48823cd5", size = 1050638, upload-time = "2026-09-26T12:57:37.592Z" },
+    { url = "https://files.pythonhosted.org/packages/01/13/3f41597a71b069981428f9a893bd61603374913431354e1a476d1fac1b5c/rusty_desktop_icons-0.2.30-cp314-cp314-win_amd64.whl", hash = "sha256:67d10d658f1bcab39abe05782d40a3de4a331697514f5306a3589534aeaa3d8b", size = 1048700, upload-time = "2026-09-26T12:57:39.118Z" },
+    { url = "https://files.pythonhosted.org/packages/01/21/0f2b8d530f72a882e87fae90182bbd44fafe1109ff09775358904d092c1c/rusty_desktop_icons-0.2.30-cp39-cp39-win_amd64.whl", hash = "sha256:f886034a8308a334420a37c0abd2631b0f2ba86a42c1c946292ed10b58273e02", size = 1058868, upload-time = "2026-09-26T12:57:40.72Z" },
 ]
 
 [[package]]

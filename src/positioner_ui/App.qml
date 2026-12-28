@@ -1,421 +1,333 @@
-import QtQuick 2.15
-import QtQuick.Window 2.15
-import QtQuick.Controls 2.15
-import QtQuick.Layouts 1.0
-import "./controls"
-import "./models"
+import QtQuick
+import QtQuick.Controls.Basic
+import QtQuick.Layouts
+import "controls"
+import "theme"
 
-Window {
-    id: mainWindow
-
-    AppSettingsModel { id: testAppSettings }
-    property var appSettings: testAppSettings
-
-    width: 400
-    height: 200    
-
-    x: 0
-    y: 0
-
-    flags: Qt.Window | Qt.FramelessWindowHint
-
-    minimumHeight: height
-    minimumWidth: width
-
-    maximumHeight: height
-    maximumWidth: width
-
-    visible: mainWindow.appSettings.showMainWindow
-
-    onVisibleChanged: function (value){
-        if (value){
-            this.flags = this.flags | Qt.WindowStaysOnTopHint
-            this.flags = this.flags & ~Qt.WindowStaysOnTopHint
-        }
-    }
-
-    color: "#00000000"
-    title: mainWindow.appSettings.appTitle
-
-    property string appVersionStr: mainWindow.appSettings.appVersionStr
+PositionerWindow {
+    id: panel
+    required property var updates
+    readonly property var appSettings: studio
     property bool showAppSettingWindow: false
     property bool showSnaphotsSettingWindow: false
     property bool showDesktopFlagsWindow: false
-
-
-    property color firstSlotMainColor: mainWindow.appSettings.firstSlotMainColor
-    property color secondSlotMainColor: mainWindow.appSettings.secondSlotMainColor
-    property color thirdSlotMainColor: mainWindow.appSettings.thirdSlotMainColor
-
-    property alias targetSnapshotsListModel: snapshotsSettingWindow.targetListModel
-    property alias targetDesktopFlagsModel: desktopFlagsWindow.targetListModel
-
-    property int lastUpdateTimestamp: 0
-    property int minUpdateInterval: 2000 // 2 sec
-
-    function updateData() {
-        if (lastUpdateTimestamp + minUpdateInterval > Date.now())
-            return
-
-        targetSnapshotsListModel.updateSlotsState()
-        targetDesktopFlagsModel.updateFlags()
-        lastUpdateTimestamp = Date.now()
+    property alias studioPage: workspace.page
+    readonly property bool compact: settings.compact_panel
+    onCompactChanged: Qt.callLater(() => {
+        x = Math.max(screen.virtualX, Math.min(x, screen.virtualX + screen.desktopAvailableWidth - width - 16))
+        y = Math.max(screen.virtualY, Math.min(y, screen.virtualY + screen.desktopAvailableHeight - height - 16))
+    })
+    readonly property bool writable: !info.busy && !info.recovery
+    title: "Positioner"
+    quickPanel: true
+    width: compact ? 568 : 680
+    height: compact ? 212 : 284
+    headerHeight: compact ? 44 : 48
+    footerHeight: compact ? 48 : 58
+    visible: studio.showMainWindow
+    Binding { target: Theme; property: "motion"; value: !panel.settings.reduce_motion }
+    besideTitle: UpdateBadge {
+        id: badge
+        release: panel.updates.release
+        skipped: panel.settings.skipped_release === release.tag
+        onClicked: releaseDialog.open()
     }
-
-    AppSettingsWindow {
-        id: appSettingWindow
-        objectName: "app-settings"
-        visible: mainWindow.showAppSettingWindow
-        onHidden: mainWindow.showAppSettingWindow = false
+    ReleaseDialog {
+        id: releaseDialog
+        updates: panel.updates
+        installed: panel.info.version
+        busy: panel.info.busy
+        skipped: badge.skipped
+        onSkipRequested: tag => panel.studio.run("settings", {skipped_release: tag})
+        onClosed: if (badge.visible) badge.forceActiveFocus()
     }
-
-    SnapshotSettingsWindow {
-        id: snapshotsSettingWindow
-        objectName: "snapshots"
-        visible: mainWindow.showSnaphotsSettingWindow
-        onHidden: mainWindow.showSnaphotsSettingWindow = false
-
-        onUpdateNeeded: mainWindow.updateData()
+    onClosing: close => {
+        close.accepted = false
+        showAppSettingWindow = false
+        showSnaphotsSettingWindow = false
+        showDesktopFlagsWindow = false
+        studio.showMainWindow = false
     }
-
-    DesktopFlagsWindow {
-        id: desktopFlagsWindow
-        objectName: "desktop-flags"
-        visible: mainWindow.showDesktopFlagsWindow
-        onHidden: mainWindow.showDesktopFlagsWindow = false
-
-        onUpdateNeeded: mainWindow.updateData()
+    function openPage(page, key = "") {
+        if (key) workspace.selectedId = key
+        workspace.page = page
+        showSnaphotsSettingWindow = true
+        if (workspace.visibility === Window.Minimized) workspace.showNormal()
+        workspace.raise()
+        workspace.requestActivate()
     }
-
-
-
-    onActiveChanged: mainWindow.updateData()
-
     Component.onCompleted: {
-        try{
-            mainWindow.appSettings = appSettingsModel
-            console.log("appSettingsModel exist(model from python used)")
-
-        } catch(error){
-            if (error instanceof ReferenceError) {
-                console.log("appSettingsModel doesn`t exist(test model used)")
-                mainWindow.appSettings = appSettings
-            }
-        }
-
-        const currentScreen = mainWindow.screen;
-        const marginX = 10, marginY = 10, emulateTrayHeight = 40;
-        
-        const screenAvailableHeight = currentScreen.height - emulateTrayHeight < currentScreen.desktopAvailableHeight
-            ? currentScreen.height - emulateTrayHeight
-            : currentScreen.desktopAvailableHeight;
-
-        mainWindow.x = currentScreen.width - mainWindow.width - marginX
-        mainWindow.y = screenAvailableHeight - mainWindow.height - marginY
-
-        appSettingWindow.x = mainWindow.x - appSettingWindow.width - 10
-        appSettingWindow.y = mainWindow.y
-
-        snapshotsSettingWindow.x = mainWindow.x
-        snapshotsSettingWindow.y = mainWindow.y - mainWindow.height*2 - 10
-
-        desktopFlagsWindow.x = mainWindow.x - desktopFlagsWindow.width - 10
-        desktopFlagsWindow.y = mainWindow.y - mainWindow.height*2 - 10
-        
-        const childWindows = {
-            appSettingWindow,
-            snapshotsSettingWindow,   
-            desktopFlagsWindow,
-            mainWindow
-        };
-        for (var child in childWindows) {
-            const win = childWindows[child];
-            console.log(`'${child}' position: (${win.x}, ${win.y})`);
-        }
-        console.log(`Screen details: name=${currentScreen.name} width=${currentScreen.width}, height=${currentScreen.height}, desktopAvailableWidth=${currentScreen.desktopAvailableWidth}, desktopAvailableHeight=${currentScreen.desktopAvailableHeight}`);
-        
+        x = screen.virtualX + screen.desktopAvailableWidth - width - 16
+        y = screen.virtualY + screen.desktopAvailableHeight - height - 16
     }
-
-    Rectangle {
-        id: appOverlay
-        x: 300
-        y: 200
-        width: 100
-        height: 30
-        color: "#00000000"
-        anchors.right: parent.right
-        anchors.top: parent.top
-        anchors.rightMargin: 0
-        anchors.topMargin: 0
-        property int overlayOffset: 20
-
-        DragHandler {
-            onActiveChanged: if(active) mainWindow.startSystemMove()
-        }
-
-
-        Canvas {
-            id: bevelCanvas
-            anchors.fill: parent
-            onPaint: {
-                var ctx = getContext("2d");
-
-                context.beginPath();
-                context.moveTo(0, appOverlay.height);
-                context.lineTo(appOverlay.overlayOffset, 0);
-                context.lineTo(appOverlay.overlayOffset, appOverlay.height);
-                context.closePath();
-
-                context.fillStyle = "#47B5FF";
-                context.fill();
-            }
-        }
-
-
-
-
-
-        Rectangle {
-            id: appOverlayBevel
-            width: appOverlay.width - appOverlay.overlayOffset
-            height: appOverlay.height
-            color: "#47b5ff"
-            anchors.right: parent.right
-            anchors.top: parent.top
-            anchors.topMargin: 0
-            anchors.rightMargin: 0
-        }
-
-
-
-        WindowOverlayMinusButton {
-            id: controlMinusButton
-            x: 57
-            anchors.verticalCenter: parent.verticalCenter
-            anchors.right: parent.right
-            anchors.rightMargin: 17
-            onClicked: {
-                console.log("hiding...")
-                mainWindow.showAppSettingWindow = false
-                mainWindow.showSnaphotsSettingWindow = false
-                mainWindow.showDesktopFlagsWindow = false
-
-                mainWindow.appSettings.showMainWindow = false
-            }
-        }
-        AppSettingsButton {
-            id: appSettingsButton;
-            objectName: "openSettings"
-            width: 30
-            height: 28
-            anchors.verticalCenter: parent.verticalCenter
-            anchors.right: controlMinusButton.left;
-            anchors.rightMargin: 3
-            onClicked: mainWindow.showAppSettingWindow = !mainWindow.showAppSettingWindow
-            isActive: mainWindow.showAppSettingWindow
-        }
-    }
-
-    Rectangle {
-        id: appBase
-        color: "#06283d"
-        border.width: 0
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.top: appOverlay.bottom
-        anchors.bottom: parent.bottom
-        focus: true
-        z: 1
-        anchors.topMargin: 0
-
-        onFocusChanged: console.log("main appBase Focus")
-
-        Rectangle {
-            id: appToolbar
-            x: 7
-            y: 88
-            height: 50
-            color: "#47b5ff"
-            border.color: "#00000000"
-            border.width: 0
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            anchors.bottomMargin: 0
-            anchors.rightMargin: 0
-            anchors.leftMargin: 0
-
-            DragHandler {
-                onActiveChanged: if(active) mainWindow.startSystemMove()
-            }
-
-            Text {
-                id: appTitleShadow
-                y: 3
-                width: 207
-                height: 36
-                visible: false
-                color: "#000000"
-                text: "Positioner"
-                anchors.left: appTitle.right
-                anchors.bottom: appTitle.top
-                font.letterSpacing: 2
-                font.pixelSize: 32
-                horizontalAlignment: Text.AlignLeft
-                anchors.leftMargin: -205
-                anchors.bottomMargin: -34
-                font.family: "Arial"
-                font.styleName: "Bold"
-                font.wordSpacing: 0
-            }
-
-            Text {
-                id: appTitle
-                y: 5
-                width: 207
-                height: 36
-                color: "#eeeeee"
-                text: "Positioner"
-                anchors.left: parent.left
-                anchors.bottom: parent.bottom
-                font.letterSpacing: 2
-                font.pixelSize: 32
-                horizontalAlignment: Text.AlignLeft
-                font.wordSpacing: 0
-                font.styleName: "Regular"
-                font.family: "Orbitron"
-                anchors.leftMargin: 8
-                anchors.bottomMargin: 8
-            }
-
-            GithubIcon {
-                id: githubIcon
-                x: 355
-                y: 4
-                anchors.right: parent.right
-                anchors.bottom: appTitle.bottom
-                anchors.bottomMargin: 0
-                anchors.rightMargin: 10
-            }
-
-            Text {
-                id: appVersion
-                color: "#dddddd"
-                text: mainWindow.appVersionStr
-                anchors.left: appTitle.right
-                anchors.top: appTitle.verticalCenter
-                font.pixelSize: 12
-                anchors.topMargin: 0
-                anchors.leftMargin: 0
-            }
-
-        }
-
-        SwitchIconsButton {
-            id: switchDeskIconsButton
+    actions: [
+        ActionButton {
             objectName: "toggleIcons"
-            enabled: mainWindow.targetSnapshotsListModel.enableSlotControls
-            x: 17
-            y: 33
-            width: 70
-            height: 70
-            isActive: mainWindow.targetSnapshotsListModel.hideShowIsActive
-            onClicked: mainWindow.targetSnapshotsListModel.hideShowButtonClicked()
-        }
-
-        Text {
-            id: slotsTitle
-            x: 111
-            y: 8
-            opacity: 0.3
-            color: "#dddddd"
-            text: "Snapshot Slots"
-            font.pointSize: 12
-            font.family: "Arial"
-        }
-
-        Item {
-            id: slotsContainer
-            x: 104
-            y: 43
-            width: 192
-            height: 63
-            enabled: mainWindow.targetSnapshotsListModel.enableSlotControls
-
-            SnapshotSlotControl {
-                id: snapshotSlotControl0
-                slotInd: 0
-
-                indocatorColor: mainWindow.firstSlotMainColor
-                isActive: mainWindow.targetSnapshotsListModel.isFirstSlotActive
-                isSlotExist: mainWindow.targetSnapshotsListModel.indexAttachedToFirstSlot !== -2
-                x: 0
-                y: 0
-
-                onSaveToSlot: (slotInd) => mainWindow.targetSnapshotsListModel.createSnapshotAndAttachTo(slotInd)
-                onRestoreFromSlot: (fromSlotInd)=>mainWindow.targetSnapshotsListModel.restoreSnapshotFromSlot(fromSlotInd)
-            }
-
-            SnapshotSlotControl {
-                id: snapshotSlotControl1
-                slotInd: 1
-                indocatorColor: mainWindow.secondSlotMainColor
-                isActive: mainWindow.targetSnapshotsListModel.isSecondSlotActive
-                isSlotExist: mainWindow.targetSnapshotsListModel.indexAttachedToSecondSlot !== -2
-                x: 66
-                y: 0
-
-                onSaveToSlot: (slotInd) => mainWindow.targetSnapshotsListModel.createSnapshotAndAttachTo(slotInd)
-
-                onRestoreFromSlot: (fromSlotInd)=>mainWindow.targetSnapshotsListModel.restoreSnapshotFromSlot(fromSlotInd)
-            }
-
-            SnapshotSlotControl {
-                id: snapshotSlotControl2
-                slotInd: 2
-
-                indocatorColor: mainWindow.thirdSlotMainColor
-                isActive: mainWindow.targetSnapshotsListModel.isThirdSlotActive
-                isSlotExist: mainWindow.targetSnapshotsListModel.indexAttachedToThirdSlot !== -2
-                x: 132
-                y: 0
-
-                onSaveToSlot: (slotInd) => mainWindow.targetSnapshotsListModel.createSnapshotAndAttachTo(slotInd)
-                onRestoreFromSlot: (fromSlotInd) => mainWindow.targetSnapshotsListModel.restoreSnapshotFromSlot(fromSlotInd)
-            }
-        }
-
-        SettingsSnapshotButton {
-            id: settingsSnapshotButton
-            objectName: "openSnapshots"
-            x: 352
-            y: 19
-            anchors.right: parent.right
-            anchors.rightMargin: 8
-            onClicked: mainWindow.showSnaphotsSettingWindow = !mainWindow.showSnaphotsSettingWindow
-            isActive: mainWindow.showSnaphotsSettingWindow
-        }
-
-        SettingsDesktopButton {
-            id: settingsDesktopButton
+            outline: true
+            enabled: !panel.info.busy
+            implicitHeight: 29
+            text: panel.info.hidden ? "Show icons" : panel.info.recovery ? "Recover" : "Hide icons"
+            asset: Qt.resolvedUrl(panel.info.hidden ? "assets/eye_close.svg" : "assets/eye_open.svg")
+            iconSize: 22
+            onClicked: panel.studio.run("toggle", {})
+        },
+        Rectangle {
+            Layout.leftMargin: 11
+            Layout.rightMargin: 5
+            implicitWidth: 1
+            implicitHeight: 21
+            color: "#51718a"
+        },
+        ActionButton {
             objectName: "openFlags"
-            x: 352
-            y: 66
-            onClicked: mainWindow.showDesktopFlagsWindow = !mainWindow.showDesktopFlagsWindow
-            isActive: mainWindow.showDesktopFlagsWindow
+            asset: Qt.resolvedUrl("assets/desktop_flags.svg")
+            hint: "Desktop features"
+            iconSize: 22
+            quiet: true
+            onClicked: panel.showDesktopFlagsWindow = !panel.showDesktopFlagsWindow
+        },
+        ActionButton {
+            objectName: "openSettings"
+            asset: Qt.resolvedUrl("assets/app_settings.svg")
+            hint: "Settings"
+            iconSize: 23
+            quiet: true
+            onClicked: panel.showAppSettingWindow = !panel.showAppSettingWindow
         }
-
-
+    ]
+    AppSettingsWindow {
+        id: preferences
+        objectName: "app-settings"
+        studio: panel.studio
+        visible: panel.showAppSettingWindow
+        onDismissed: panel.showAppSettingWindow = false
+    }
+    SnapshotSettingsWindow {
+        id: workspace
+        objectName: "snapshots"
+        studio: panel.studio
+        visible: panel.showSnaphotsSettingWindow
+        onDismissed: panel.showSnaphotsSettingWindow = false
+        onSettingsRequested: panel.showAppSettingWindow = true
+        onFlagsRequested: panel.showDesktopFlagsWindow = true
+    }
+    DesktopFlagsWindow {
+        objectName: "desktop-flags"
+        studio: panel.studio
+        visible: panel.showDesktopFlagsWindow
+        onDismissed: panel.showDesktopFlagsWindow = false
+    }
+    RowLayout {
+        anchors.fill: parent
+        anchors.leftMargin: 10
+        anchors.rightMargin: 10
+        anchors.topMargin: panel.headerHeight + (panel.compact ? 10 : 16)
+        anchors.bottomMargin: panel.footerHeight + (panel.compact ? 10 : 18)
+        spacing: Theme.gap
+        Repeater {
+            model: panel.info.slots
+            delegate: LayoutCard {
+                required property var modelData
+                required property int index
+                Layout.fillHeight: true
+                Layout.fillWidth: true
+                Layout.preferredWidth: 180
+                slotData: modelData
+                slotIndex: index
+                settings: panel.settings
+                enabled: panel.writable
+                onClicked: {
+                    if (!filled) panel.studio.run("save", {slot: index})
+                    else if (!current) panel.studio.run("restore", {id: modelData.id})
+                }
+                onMenuRequested: {
+                    menu.slot = index
+                    menu.key = modelData.id
+                    menu.x = mapToItem(panel.contentItem, 0, 0).x
+                    menu.open()
+                }
+            }
+        }
+        SaveTile {
+            objectName: "quickSave"
+            Layout.fillHeight: true
+            Layout.preferredWidth: panel.compact ? 58 : 70
+            enabled: panel.writable
+            onClicked: editor.begin()
+        }
+    }
+    StatusBar {
+        anchors.left: parent.left
+        anchors.bottom: parent.bottom
+        anchors.right: transition.left
+        height: panel.footerHeight
+        studio: panel.studio
+        panel: true
+        onDetailsRequested: panel.openPage(3)
+    }
+    Choice {
+        id: transition
+        objectName: "transitionSelector"
+        featured: true
+        readonly property real maximumWidth: 2 * (openStudio.x - Theme.gap - panel.width / 2
+                                                  - anchors.horizontalCenterOffset)
+        property real preferredWidth: Math.min(maximumWidth, Math.max(panel.compact ? 125 : 136,
+                                              Math.ceil(contentItem.implicitWidth) + leftPadding + rightPadding + 4))
+        Behavior on preferredWidth {
+            enabled: panel.visible && Theme.motion
+            NumberAnimation { duration: Theme.changeTime; easing.type: Easing.OutCubic }
+        }
+        width: Math.min(maximumWidth, preferredWidth)
+        height: 32
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.horizontalCenterOffset: panel.compact ? 12 : 0
+        y: panel.height - (panel.footerHeight + height) / 2
+        model: panel.info.presets.map(p => p.name)
+        keys: panel.info.presets.map(p => p.id)
+        selection: panel.settings.preset
+        enabled: !panel.info.busy
+        onChosen: key => panel.studio.run("settings", {preset: key})
+    }
+    ActionButton {
+        id: openStudio
+        objectName: "openSnapshots"
+        anchors.right: parent.right
+        anchors.rightMargin: 11
+        anchors.verticalCenter: transition.verticalCenter
+        height: 32
+        text: "Open Studio  ↗"
+        textSize: 14
+        primary: true
+        onClicked: panel.openPage(0)
+    }
+    Popup {
+        id: menu
+        property int slot: -1
+        property string key: ""
+        y: (panel.height - height) / 2
+        width: 202
+        height: Math.min(panel.height - 10, entries.contentHeight + 12)
+        padding: 6
+        margins: 6
+        focus: true
+        background: Card { border.color: Theme.frame }
+        contentItem: ListView {
+            id: entries
+            clip: true
+            model: ["Restore", "Restore instantly", "Preview transition", "Update from desktop…",
+                    "Rename…", "Change slot color…", "Assign transition…", "Detach from slot", "Open in Studio"]
+            ScrollIndicator.vertical: ScrollIndicator {}
+            delegate: ActionButton {
+                required property int index
+                required property string modelData
+                objectName: "slotAction" + index
+                text: modelData
+                quiet: true
+                leading: true
+                width: entries.width
+                height: 28
+                enabled: panel.writable
+                onClicked: {
+                    menu.close()
+                    const key = menu.key
+                    switch (index) {
+                    case 0: panel.studio.run("restore", {id: key}); break
+                    case 1: panel.studio.run("restore", {id: key, transition: "instant"}); break
+                    case 2: panel.openPage(1, key); break
+                    case 3: editor.begin("update", menu.slot); break
+                    case 4: editor.begin("rename", menu.slot); break
+                    case 5:
+                        preferences.appearanceSlot = menu.slot % 3
+                        panel.showAppSettingWindow = true
+                        preferences.openAppearance()
+                        break
+                    case 6: editor.begin("preset", menu.slot); break
+                    case 7: panel.studio.run("detach", {id: key, slot: menu.slot}); break
+                    case 8: panel.openPage(0, key); break
+                    }
+                }
+            }
+        }
+    }
+    Popup {
+        id: editor
+        anchors.centerIn: parent
+        width: 360
+        padding: 14
+        modal: true
+        focus: true
+        property string mode
+        property int slot
+        property string key
+        property string preset
+        function begin(mode = "save", slot = -1) {
+            editor.mode = mode
+            editor.slot = slot
+            const item = panel.info.slots[slot]
+            key = item?.id || ""
+            preset = item?.override || ""
+            layoutName.text = item?.name || ""
+            open()
+            if (mode !== "preset") layoutName.forceActiveFocus()
+        }
+        function commit() {
+            const name = layoutName.text.trim()
+            if (!panel.writable || (mode === "rename" && !name)) return
+            close()
+            if (mode === "preset") panel.studio.run("layoutPreset", {id: key, preset: preset})
+            else if (mode === "rename") panel.studio.run("rename", {id: key, name: name})
+            else panel.studio.run("save", {name: name, slot: slot})
+        }
+        background: Card { border.color: Theme.frame }
+        contentItem: ColumnLayout {
+            spacing: 10
+            Caption {
+                heading: true
+                text: editor.mode === "preset" ? "Layout transition" : editor.mode === "rename"
+                    ? "Rename layout" : editor.mode === "update" ? "Replace slot with a new layout?" : "Save layout"
+            }
+            EditField {
+                id: layoutName
+                objectName: "layoutName"
+                visible: editor.mode !== "preset"
+                Layout.fillWidth: true
+                maximumLength: 128
+                placeholderText: "Name (defaults to date and time)"
+                onAccepted: editor.commit()
+            }
+            Choice {
+                visible: editor.mode === "save"
+                Layout.fillWidth: true
+                readonly property var freeSlots: panel.info.slots.map((s,i) => s.id ? -1 : i).filter(i => i >= 0)
+                model: ["Library only"].concat(freeSlots.map(i => "Assign to slot " + (i + 1)))
+                keys: [-1].concat(freeSlots)
+                selection: editor.slot
+                onChosen: key => editor.slot = key
+            }
+            Choice {
+                visible: editor.mode === "preset"
+                Layout.fillWidth: true
+                model: ["Use panel selection"].concat(panel.info.presets.map(p => p.name))
+                keys: [""].concat(panel.info.presets.map(p => p.id))
+                selection: editor.preset
+                onChosen: key => editor.preset = key
+            }
+            Caption {
+                muted: true
+                visible: editor.mode === "update"
+                text: "The previous layout stays in your library."
+            }
+            RowLayout {
+                Item { Layout.fillWidth: true }
+                ActionButton { text: "Cancel"; onClicked: editor.close() }
+                ActionButton {
+                    objectName: "confirmLayout"
+                    text: "Save"
+                    primary: true
+                    enabled: panel.writable && (editor.mode !== "rename" || !!layoutName.text.trim())
+                    onClicked: editor.commit()
+                }
+            }
+        }
     }
 }
-
-
-
-
-/*##^##
-Designer {
-    D{i:0;formeditorZoom:6}D{i:1}D{i:2}D{i:3}D{i:4}D{i:6}D{i:7}D{i:8}D{i:9}D{i:10}D{i:5}
-D{i:13}D{i:14}D{i:15}D{i:16}D{i:17}D{i:12}D{i:18}D{i:19}D{i:21}D{i:22}D{i:23}D{i:20}
-D{i:24}D{i:25}D{i:11}
-}
-##^##*/

@@ -1,271 +1,212 @@
-import QtQuick 2.15
-import "./controls"
-import QtQuick.Controls 6.2
+import QtQuick
+import QtQuick.Layouts
+import QtQuick.Controls.Basic
+import "controls"
+import "theme"
 
-
-Window {
-    id: childWindow
-    color: "#00000000"
-    flags: Qt.Window | Qt.FramelessWindowHint
-    width: 400
-    height: 200
-    visible: true
-
-    signal hidden
-
-    Rectangle {
-        id: windowOverlay
-        x: 200
-        y: 200
-        width: 100
-        height: 33
-        color: "#00000000"
-        anchors.right: parent.right
-        anchors.top: parent.top
-        anchors.rightMargin: 0
-        anchors.topMargin: 0
-        property int overlayOffset: 20
-
-
-        DragHandler {
-            onActiveChanged: if(active) childWindow.startSystemMove()
-        }
-
-
-
-        Canvas {
-            id: bevelCanvas
-            anchors.fill: parent
-            onPaint: {
-                var ctx = getContext("2d");
-
-                context.beginPath();
-                context.moveTo(0, windowOverlay.height);
-                context.lineTo(windowOverlay.overlayOffset, 0);
-                context.lineTo(windowOverlay.overlayOffset, windowOverlay.height);
-                context.closePath();
-
-                context.fillStyle = "#47B5FF";
-                context.fill();
-            }
-        }
-
-
-
-        Rectangle {
-            id: windowOverlayBase
-            width: windowOverlay.width - windowOverlay.overlayOffset
-            height: windowOverlay.height
-            color: "#47b5ff"
-            anchors.right: parent.right
-            anchors.top: parent.top
-            anchors.topMargin: 0
-            anchors.rightMargin: 0
-        }
-
-        WindowOverlayMinusButton {
-            id: controlMinusButton
-            z: 1
-            anchors.verticalCenter: parent.verticalCenter
-            anchors.right: parent.right
-            anchors.rightMargin: 17
-            onClicked: childWindow.hidden()
-        }
-
+ChildWindowBase {
+    id: window
+    title: "Positioner  ·  Settings"
+    heading: "Settings"
+    headingIcon: Qt.resolvedUrl("assets/app_settings.svg")
+    width: 480
+    height: 680
+    property int appearanceSlot: 0
+    readonly property bool customPoint: settings.gather === "custom" && settings.hide_mode !== "instant"
+    function openAppearance() {
+        Qt.callLater(() => scroll.contentItem.contentY = Math.max(0, scroll.contentHeight - scroll.availableHeight))
+    }
+    function update(changes) { studio.run("settings", changes) }
+    function updateCoordinate(key: string, value: int) {
+        if (value !== settings[key]) update({[key]: value})
+    }
+    actions: ActionButton {
+        text: "GitHub  ·  " + window.info.version
+        quiet: true
+        onClicked: window.studio.run("home", {})
     }
 
-    Rectangle {
-        id: windowBase
-        color: "#06283D"
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.top: windowOverlay.bottom
-        anchors.bottom: parent.bottom
-        anchors.topMargin: 0
-        anchors.bottomMargin: 0
-        anchors.rightMargin: 0
-        anchors.leftMargin: 0
-
-        Text {
-            id: windowTitle
-            x: 8
-            y: 8
-            color: "#dddddd"
-            text: qsTr("Settings")
-            font.pixelSize: 23
-            font.weight: Font.Bold
-            font.italic: false
-            font.capitalization: Font.MixedCase
-            font.underline: false
-            font.family: "Arial"
-            font.bold: false
-        }
-
-        Item {
-            id: content
-            x: 16
-            y: 55
-            width: 376
-            height: 104
-
-            Item {
-                id: item1
-                x: 0
-                y: 0
-                width: 200
-                height: 15
-
-                CheckBox {
-                    id: launchOnStartup
-                    x: 0
-                    y: -8
-                    text: qsTr("Launch on startup")
-                    font.pixelSize: 12
-                    display: AbstractButton.TextBesideIcon
-                    tristate: false
-                    font.bold: false
-                    font.italic: false
-                    checked: mainWindow.appSettings.launchOnSystemStartup
-                    onClicked: mainWindow.appSettings.launchOnSystemStartup = checked
+    ScrollView {
+        id: scroll
+        anchors.fill: parent
+        anchors.margins: 20
+        anchors.topMargin: window.headerHeight + 14
+        anchors.bottomMargin: window.footerHeight + 14
+        clip: true
+        contentWidth: availableWidth
+        ColumnLayout {
+            width: parent.width
+            spacing: window.customPoint ? 3 : 8
+            Caption { text: "Startup"; overline: true }
+            Card {
+                Layout.fillWidth: true
+                enabled: !window.info.busy
+                implicitHeight: startup.implicitHeight + 18
+                ColumnLayout {
+                    id: startup
+                    anchors.fill: parent
+                    anchors.margins: 9
+                    spacing: 3
+                    Option {
+                        Layout.fillWidth: true
+                        text: "Launch when I sign in"
+                        value: window.settings.launch_on_system_startup
+                        onClicked: window.update({launch_on_system_startup: !value})
+                    }
+                    Option {
+                        Layout.fillWidth: true
+                        text: "Start minimized to tray"
+                        value: window.settings.start_minimized
+                        onClicked: window.update({start_minimized: !value})
+                    }
+                    RowLayout {
+                        Caption { text: "Restore at startup"; Layout.fillWidth: true }
+                        Choice {
+                            Layout.preferredWidth: 196
+                            model: ["No layout"].concat(window.info.slots.map((s, i) =>
+                                (i + 1) + "  ·  " + (s.name || "Empty")))
+                            keys: [-1].concat(window.info.slots.map((s, i) => i))
+                            selection: window.settings.restore_from_snapshot_on_system_startup
+                            onChosen: key => window.update({restore_from_snapshot_on_system_startup: key})
+                        }
+                    }
+                    RowLayout {
+                        enabled: window.settings.restore_from_snapshot_on_system_startup >= 0
+                        Caption { text: "Startup transition"; Layout.fillWidth: true }
+                        Choice {
+                            Layout.preferredWidth: 196
+                            model: window.info.presets.map(p => p.name)
+                            keys: window.info.presets.map(p => p.id)
+                            selection: window.settings.startup_preset
+                            onChosen: key => window.update({startup_preset: key})
+                        }
+                    }
                 }
             }
-
-            Item {
-                id: item2
-                x: 0
-                y: 0
-                width: 200
-                height: 25
-
-                CheckBox {
-                    id: startMinimized
-                    x: 0
-                    y: 8
-                    text: qsTr("Start minimized")
-                    font.pixelSize: 12
-                    checkState: Qt.Unchecked
-                    tristate: false
-                    display: AbstractButton.TextBesideIcon
-                    font.italic: false
-                    font.bold: false
-                    checked: mainWindow.appSettings.startMinimized
-                    onClicked: mainWindow.appSettings.startMinimized = checked
+            Caption { text: "Appearance"; overline: true }
+            Card {
+                Layout.fillWidth: true
+                enabled: !window.info.busy
+                implicitHeight: appearance.implicitHeight + 18
+                ColumnLayout {
+                    id: appearance
+                    anchors.fill: parent
+                    anchors.margins: 9
+                    spacing: 2
+                    RowLayout {
+                        Choice {
+                            Layout.fillWidth: true
+                            model: ["Slot 1 color", "Slot 2 color", "Slot 3 color"]
+                            keys: [0, 1, 2]
+                            selection: window.appearanceSlot
+                            onChosen: key => window.appearanceSlot = key
+                        }
+                        Repeater {
+                            model: Theme.colors
+                            delegate: AbstractButton {
+                                required property int index
+                                required property string modelData
+                                objectName: "accent" + index
+                                implicitWidth: 30
+                                implicitHeight: 30
+                                Accessible.name: Theme.colorNames[index]
+                                property string field: ["first", "second", "third"][window.appearanceSlot] + "_slot_main_color"
+                                background: Rectangle {
+                                    radius: 15
+                                    color: "transparent"
+                                    border.color: parent.visualFocus || parent.hovered ? "white" :
+                                        window.settings[parent.field] === parent.modelData ? Theme.accent : "transparent"
+                                    Rectangle {
+                                        anchors.centerIn: parent
+                                        width: 21
+                                        height: 21
+                                        radius: 11
+                                        color: parent.parent.modelData
+                                    }
+                                }
+                                onClicked: window.update({[field]: modelData})
+                            }
+                        }
+                    }
+                    Repeater {
+                        model: [
+                            ["show_waves", "Decorative waves"], ["show_miniatures", "Layout miniatures"],
+                            ["compact_panel", "Compact quick panel"], ["reduce_motion", "Reduce interface motion"]
+                        ]
+                        delegate: Option {
+                            required property var modelData
+                            objectName: modelData[0]
+                            Layout.fillWidth: true
+                            text: modelData[1]
+                            value: window.settings[modelData[0]]
+                            onClicked: window.update({[modelData[0]]: !value})
+                        }
+                    }
                 }
             }
-
-            Item {
-                id: restoreFromSlot
-                x: 0
-                y: 25
-                width: 190
-                height: 200
-
-                CheckBox {
-                    id: restoreFromSnapshotOnStartup
-                    x: 0
-                    text: qsTr("Restore Snapshot on OS startup")
-                    anchors.top: parent.top
-                    font.pixelSize: 12
-                    anchors.topMargin: 0
-                    display: AbstractButton.TextBesideIcon
-                    tristate: false
-                    font.italic: false
-                    font.bold: false
-                    checked: mainWindow.appSettings.restoreFromSnapshotOnSystemStartup > -1
-                    onClicked: {
-                        if (mainWindow.appSettings.restoreFromSnapshotOnSystemStartup > -1)
-                            mainWindow.appSettings.restoreFromSnapshotOnSystemStartup = -1
-                        else
-                            mainWindow.appSettings.restoreFromSnapshotOnSystemStartup = 0
+            Caption { text: "Hide and show"; overline: true }
+            Card {
+                Layout.fillWidth: true
+                enabled: !window.info.busy
+                implicitHeight: hide.implicitHeight + 18
+                ColumnLayout {
+                    id: hide
+                    anchors.fill: parent
+                    anchors.margins: 9
+                    spacing: 4
+                    RowLayout {
+                        Caption { text: "Hide mode"; Layout.fillWidth: true }
+                        Choice {
+                            Layout.preferredWidth: 196
+                            model: ["Instant", "Gather", "Custom transition"]
+                            keys: ["instant", "gather", "custom"]
+                            selection: window.settings.hide_mode
+                            onChosen: key => window.update({hide_mode: key})
+                        }
+                    }
+                    RowLayout {
+                        visible: window.settings.hide_mode !== "instant"
+                        Caption { text: "Gather at"; Layout.fillWidth: true }
+                        Choice {
+                            Layout.preferredWidth: 196
+                            model: ["Primary display", "Each display", "Corner", "Positioner panel", "Custom point"]
+                            keys: ["primary", "each", "corner", "window", "custom"]
+                            selection: window.settings.gather
+                            onChosen: key => window.update({gather: key})
+                        }
+                    }
+                    RowLayout {
+                        visible: window.customPoint
+                        Caption { text: "X" }
+                        EditField {
+                            objectName: "gatherX"
+                            Layout.fillWidth: true
+                            text: String(window.settings.gather_x ?? 0)
+                            validator: IntValidator {}
+                            onEditingFinished: if (acceptableInput)
+                                window.updateCoordinate("gather_x", Number.fromLocaleString(Qt.locale(), text))
+                        }
+                        Caption { text: "Y" }
+                        EditField {
+                            objectName: "gatherY"
+                            Layout.fillWidth: true
+                            text: String(window.settings.gather_y ?? 0)
+                            validator: IntValidator {}
+                            onEditingFinished: if (acceptableInput)
+                                window.updateCoordinate("gather_y", Number.fromLocaleString(Qt.locale(), text))
+                        }
+                    }
+                    Caption {
+                        Layout.fillWidth: true
+                        muted: true
+                        font.pixelSize: 13
+                        wrapMode: Text.Wrap
+                        text: window.settings.hide_mode === "custom"
+                            ? "Uses the transition selected in the quick panel."
+                            : "The original layout is protected until icons are shown."
                     }
                 }
-
-                Text {
-                    id: attachedToText1
-                    x: 14
-                    y: 23
-                    color: "#eeeeee"
-                    font.pixelSize: 12
-                }
-
-                Item {
-
-                    id: slotsControlItems
-                    enabled: mainWindow.appSettings.restoreFromSnapshotOnSystemStartup > -1
-                    width: 80
-                    height: 45
-                    anchors.top: parent.top
-                    anchors.horizontalCenter: parent.horizontalCenter
-
-                    SettingsSnapshotAttachToButton {
-                        id: settingsSnapshotAttachToButton0
-                        property int index: 0
-                        x: 0
-                        y: 22
-                        anchors.bottom: parent.bottom
-                        anchors.bottomMargin: 0
-                        isActive: mainWindow.appSettings.restoreFromSnapshotOnSystemStartup === index
-                        buttonColor: mainWindow.firstSlotMainColor
-                        onClicked: mainWindow.appSettings.restoreFromSnapshotOnSystemStartup = index
-                    }
-
-                    SettingsSnapshotAttachToButton {
-                        id: settingsSnapshotAttachToButton1
-                        property int index: 1
-                        x: 27
-                        y: 22
-                        anchors.bottom: parent.bottom
-                        anchors.bottomMargin: 0
-                        isActive: mainWindow.appSettings.restoreFromSnapshotOnSystemStartup === index
-                        buttonColor: mainWindow.secondSlotMainColor
-                        onClicked: mainWindow.appSettings.restoreFromSnapshotOnSystemStartup = index
-                    }
-
-                    SettingsSnapshotAttachToButton {
-                        id: settingsSnapshotAttachToButton2
-                        property int index: 2
-                        x: 54
-                        y: 22
-                        anchors.bottom: parent.bottom
-                        anchors.bottomMargin: 0
-                        isActive: mainWindow.appSettings.restoreFromSnapshotOnSystemStartup === index
-                        buttonColor: mainWindow.thirdSlotMainColor
-                        onClicked: mainWindow.appSettings.restoreFromSnapshotOnSystemStartup = index
-                    }
-
-                    anchors.topMargin: 0
-                }
-
-
             }
-
-
-
-        }
-    }
-
-    MouseArea {
-        id: resizeBottom
-        height: 10
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.bottom: parent.bottom
-        anchors.rightMargin: 0
-        anchors.leftMargin: 0
-        anchors.bottomMargin: 0
-        cursorShape: Qt.SizeVerCursor
-
-        DragHandler{
-            target: null
-            onActiveChanged: if (active) { childWindow.startSystemResize(Qt.BottomEdge) }
         }
     }
-
 }
-
-/*##^##
-Designer {
-    D{i:0;formeditorZoom:1.5}D{i:2}D{i:3}D{i:4}D{i:5}D{i:1}D{i:7}D{i:10}D{i:9}D{i:12}
-D{i:11}D{i:14}D{i:15}D{i:17}D{i:18}D{i:19}D{i:16}D{i:13}D{i:8}D{i:6}D{i:21}D{i:20}
-}
-##^##*/

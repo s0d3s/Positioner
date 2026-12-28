@@ -44,11 +44,14 @@ jobs:
       - name: Install locked dependencies
         run: uv sync --locked --group build
 
-      - name: Test the UI offscreen
+      - name: Test desktop operations with fakes and UI offscreen
         run: uv run --no-sync python -m unittest discover -s tests
         
-      - name: Compile C extension and create executable
+      - name: Freeze application with the Rust wheel
         run: uv run --no-sync python setup.py build
+
+      - name: Verify frozen Rust and QML resources without touching the desktop
+        run: uv run --no-sync python -I -S tools\check_frozen.py build\exe
         
       - name: Build installer via Inno Setup
         run: uv run --no-sync python inno_setup.py --inno="${{env.ISCC_PATH}}" -o PositionerOutputDir="${{env.INSTALLER_DIR}}" PositionerInstallerName="${{env.BUILD_NAME}}"

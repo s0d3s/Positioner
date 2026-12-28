@@ -1,0 +1,55 @@
+diff --git a/crates/rdi-core/src/scene.rs b/crates/rdi-core/src/scene.rs
+--- a/crates/rdi-core/src/scene.rs
++++ b/crates/rdi-core/src/scene.rs
+@@ -95,4 +95,4 @@
+-pub(crate) struct EvaluatedScene {
++pub struct EvaluatedScene {
+     pub scene: Scene,
+     pub duration: f64,
+     durations: Vec<f64>,
+diff --git a/crates/rdi-platform-windows/src/lib.rs b/crates/rdi-platform-windows/src/lib.rs
+--- a/crates/rdi-platform-windows/src/lib.rs
++++ b/crates/rdi-platform-windows/src/lib.rs
+@@ -52,2 +52,3 @@
+ pub use backend::WindowsBackend;
+ pub use folder_flags::FolderFlag;
++pub use overlay::SceneRenderer as ArtworkRenderer;
+diff --git a/crates/rdi-platform-windows/src/overlay.rs b/crates/rdi-platform-windows/src/overlay.rs
+--- a/crates/rdi-platform-windows/src/overlay.rs
++++ b/crates/rdi-platform-windows/src/overlay.rs
+@@ -1808,3 +1808,3 @@
+-pub(crate) struct SceneRenderer {
++pub struct SceneRenderer {
+     sprites: Option<crate::sprites::SpriteRenderer>,
+     icons: HashMap<IconId, IconEntry>,
+@@ -1820,9 +1820,14 @@
+ impl SceneRenderer {
+     pub(crate) fn new(canvas: rdi_core::Canvas, plans: &[IconRenderPlan]) -> Result<Self, DesktopError> {
++        Self::with_driver(canvas, plans, false)
++    }
++
++    pub fn with_driver(canvas: rdi_core::Canvas, plans: &[IconRenderPlan], warp: bool) -> Result<Self, DesktopError> {
++        let driver = if warp { windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_WARP } else { D3D_DRIVER_TYPE_HARDWARE };
+         canvas.validate()?;
+         ensure_dpi_awareness();
+         let mut device = None;
+-        // SAFETY: worker-owned hardware device with valid outputs and BGRA support for D2D.
+-        unsafe { D3D11CreateDevice(None, D3D_DRIVER_TYPE_HARDWARE, HMODULE::default(),
++        // SAFETY: thread-owned device with valid outputs and BGRA support for D2D.
++        unsafe { D3D11CreateDevice(None, driver, HMODULE::default(),
+             D3D11_CREATE_DEVICE_BGRA_SUPPORT, None, D3D11_SDK_VERSION, Some(&mut device), None, None) }
+             .map_err(crate::sprites::gpu_error)?;
+diff --git a/crates/rdi-python/src/lib.rs b/crates/rdi-python/src/lib.rs
+--- a/crates/rdi-python/src/lib.rs
++++ b/crates/rdi-python/src/lib.rs
+@@ -7,3 +7,4 @@
++mod artwork;
+ mod controller;
+ mod curve;
+ mod duration;
+@@ -48,3 +49,5 @@
+ mod _rusty_desktop_icons {
++    #[pymodule_export]
++    use super::artwork::ArtworkScene;
+     #[cfg(windows)]
+     #[pymodule_export]

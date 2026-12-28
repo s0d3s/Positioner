@@ -1,0 +1,48 @@
+{
+  "hero": {
+    "duration": 14, "start": "shuffle", "panel": [0.6, 13.2],
+    "moves": [[1.2, "work", "slot"], [3.5, "focus", "slot"], [5.5, "play", "slot"],
+              [7.5, "hide", "smooth"], [9.2, "play", "smooth"], [10.2, "work", "slot"],
+              [13.2, "shuffle", "smooth"]]
+  },
+  "restore": {
+    "duration": 5, "start": "shuffle",
+    "moves": [[1, "work", "slot"], [4, "shuffle", "smooth"]]
+  },
+  "layout-switch": {
+    "duration": 7, "start": "play",
+    "moves": [[0.6, "work", "slot"], [2.8, "focus", "slot"], [4.8, "play", "slot"]]
+  },
+  "hide-show": {
+    "duration": 5, "start": "focus",
+    "moves": [[1, "hide", "smooth"], [3, "focus", "smooth"]]
+  },
+  "displays": {
+    "duration": 6, "start": "laptop",
+    "moves": [[1, "dual", "smooth"], [4, "laptop", "smooth"]]
+  },
+  "reconnect": {
+    "duration": 6, "start": "dual",
+    "moves": [[1, "laptop", "smooth"], [3.5, "dual", "silk"]]
+  },
+  "recovery": {
+    "duration": 5, "start": "work",
+    "moves": [[1, "play", "smooth"], [3, "work", "smooth"]]
+  },
+  "cli": {
+    "duration": 5, "start": "shuffle",
+    "moves": [[1.5, "work", "smooth"], [4, "shuffle", "smooth"]]
+  },
+  "studio": {
+    "duration": 7, "shots": [[0, "transitions"], [1, "curves"], [3, "preview-start"], [4, "transitions"], [5, "preview-end"], [6, "transitions"]]
+  },
+  "compact": {
+    "duration": 5, "shots": [[0, "panel"], [1, "compact"], [3.5, "panel"]]
+  },
+  "presets": {
+    "duration": 6, "shots": [[0, "transitions"], [1, "advanced"], [3, "files"], [5, "transitions"]]
+  },
+  "features": {
+    "duration": 5, "shots": [[0, "flags"], [1.5, "expanded"], [4, "flags"]]
+  }
+}
