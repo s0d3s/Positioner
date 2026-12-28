@@ -8,8 +8,7 @@ for (const key of ["base", "accent", "text", "muted"]) {
   document.documentElement.style.setProperty(`--${key}`, palette[key]);
 }
 
-// Each 3x2 WebP contains six adjacent native frames. Retain only a small
-// working set, including the next sheet for each side of a comparison.
+// Lossless sheets are only fetched for explicit, paused frame inspection.
 const sheets = new Map();
 function loadSheet(sequence, index) {
   const url = `media/frames/${sequence}-${index}.webp`;
@@ -20,7 +19,7 @@ function loadSheet(sequence, index) {
       sheets.delete(url);
       return null;
     }));
-    if (sheets.size > 6) sheets.delete(sheets.keys().next().value);
+    if (sheets.size > 2) sheets.delete(sheets.keys().next().value);
   }
   return sheets.get(url);
 }
@@ -30,7 +29,6 @@ async function tile(canvas, sequence, key, fraction) {
   const frame = Math.round(last*fraction);
   const index = Math.floor(frame/6);
   const current = loadSheet(sequence, index);
-  if (!navigator.connection?.saveData && (index+1)*6 <= last) loadSheet(sequence, index+1);
   const image = await current;
   const {width, height} = canvas;
   if (!image || image.naturalWidth !== width*3 || image.naturalHeight !== height*2) {
@@ -48,6 +46,19 @@ function place(item, [x,y]) {
   item.style.left = `${x}%`;
   item.style.top = `${y}%`;
 }
+
+// Keep the CSS wallpaper as a fallback when the browser cannot preload the idle frame.
+const wallpaper = $("wallpaper");
+wallpaper.addEventListener("loadeddata", () => { wallpaper.hidden = false; });
+wallpaper.addEventListener("error", () => {
+  wallpaper.hidden = true;
+  console.warn("Using the static wallpaper because video decoding failed.", wallpaper.error);
+});
+function loadWallpaper() {
+  if (!reduced.matches && !wallpaper.src) wallpaper.src = "media/desktop-still.mp4";
+}
+loadWallpaper();
+reduced.addEventListener("change", loadWallpaper);
 
 const desktop = motion.names.map((name, index) => {
   const item = document.createElement("div");
@@ -83,6 +94,9 @@ $("effect").textContent = presets[featured].name;
 let beforeHide;
 let replay = [current, layouts.work];
 let moving = false;
+let pendingMove;
+const desktopLoader = clips.loader($("desktopLoad"));
+let desktopRequest = 0;
 
 function selectSlot(target) {
   slots.forEach((button, index) => {
@@ -103,42 +117,65 @@ function drawDesktop(points) {
 
 const nextPaint = () => new Promise(resolve => requestAnimationFrame(resolve));
 
-async function move(target, start = current) {
+function cancelMove() {
+  desktopRequest++;
+  desktopLoader.cancel();
+  pendingMove = null;
+  $("status").textContent = "Choose a layout to try again.";
+}
+
+function predict(target) {
+  if (!allowAuto() || clips.profile() === "lite") return;
+  if (target === layouts.work) clips.prefetch("work-focus");
+  if (target === layouts.focus) clips.prefetch("focus-play");
+  if (target === layouts.play) clips.prefetch("play-work");
+}
+
+async function move(target, start = current, requestedTier) {
   if (moving) return;
+  const ticket = ++desktopRequest;
+  desktopLoader.cancel();
   const layout = points => Object.keys(layouts).find(key => layouts[key] === points);
   const route = `${layout(start)}-${layout(target)}`;
   const key = routes[route];
-  const controls = $("demo").querySelectorAll("button");
-  moving = true;
-  controls.forEach(button => button.disabled = true);
-  $("desktop").inert = true;
+  const controls = $("demo").querySelectorAll(".controls button,.slots button,#replay");
   $("effect").textContent = reduced.matches ? "Motion off" : presets[key || "smooth"].name;
-  $("status").textContent = key ? "Loading transition…" : "Moving icons…";
   try {
     if (!reduced.matches && start !== target) {
-      const duration = presets[key || "smooth"].ms;
-      let elapsed = 0;
-      let previous;
-      while (true) {
-        const fraction = elapsed/duration;
-        if (key) {
-          const draw = await tile($("overlay"), route, key, fraction);
-          $("desktop").hidden = true;
-          $("overlay").hidden = false;
-          draw();
-        } else {
+      let video;
+      if (key) {
+        const tier = requestedTier || clips.bufferedProfile(route);
+        pendingMove = () => move(target, start);
+        const result = await desktopLoader.load([route], tier, q => move(target, start, q), cancelMove);
+        if (!result || ticket !== desktopRequest) return;
+        [video] = result;
+      }
+      moving = true;
+      controls.forEach(button => button.disabled = true);
+      $("desktop").inert = true;
+      $("status").textContent = "Moving icons…";
+      if (video) {
+        $("overlay").replaceChildren(video);
+        $("desktop").hidden = true;
+        $("overlay").hidden = false;
+        await new Promise((resolve,reject) => {
+          video.onended = resolve;
+          video.onerror = () => reject(Error("Transition playback failed. Please retry."));
+          video.play().catch(reject);
+        });
+      } else {
+        const began = performance.now();
+        let fraction = 0;
+        while (fraction < 1) {
+          fraction = Math.max(0, Math.min(1, ((await nextPaint())-began)/presets.smooth.ms));
           const t = motion.smooth[Math.round(fraction*120)];
           drawDesktop(start.map((point, i) => point.map((v,j) => v+(target[i][j]-v)*t)));
         }
-        if (fraction === 0) $("status").textContent = "Moving icons…";
-        if (fraction === 1) break;
-        const now = await nextPaint();
-        elapsed = Math.min(duration, elapsed + (previous ? Math.min(50, now-previous) : 0));
-        previous = now;
       }
     }
     current = target;
     selectSlot(target);
+    predict(target);
     const hidden = target === layouts.hide;
     $("hide").textContent = hidden ? "Show icons" : "Hide icons";
     if (hidden) $("status").textContent = "Icons hidden. Select Show icons to bring them back.";
@@ -151,10 +188,17 @@ async function move(target, start = current) {
   } catch (error) {
     $("status").textContent = error.message;
   } finally {
-    drawDesktop(current);
-    moving = false;
-    controls.forEach(button => button.disabled = false);
-    $("desktop").inert = false;
+    if (ticket === desktopRequest) {
+      pendingMove = null;
+      drawDesktop(current);
+      if (moving) {
+        moving = false;
+        desktopLoader.cancel();
+        $("overlay").replaceChildren();
+        controls.forEach(button => button.disabled = false);
+        $("desktop").inert = false;
+      }
+    }
   }
 }
 
@@ -181,6 +225,9 @@ $("replay").onclick = () => move(replay[1], replay[0]);
 desktop.forEach((item, index) => {
   item.onpointerdown = event => {
     if (event.button !== 0 || moving) return;
+    desktopRequest++;
+    desktopLoader.cancel();
+    pendingMove = null;
     item.setPointerCapture(event.pointerId);
     const bounds = $("desktop").getBoundingClientRect();
     item.onpointermove = drag => {
@@ -210,12 +257,79 @@ let playing = false;
 let previewStill = true;
 let introPending = true;
 let introTimer;
+let seekTimer;
+const playground = $("motion");
+const viewer = $("views");
+let controlsTimer;
+
+function revealControls() {
+  clearTimeout(controlsTimer);
+  playground.classList.remove("quiet");
+  if (playing && playground.classList.contains("expanded")) {
+    controlsTimer = setTimeout(() => {
+      if (playing && !$("labSettings").matches(":popover-open") &&
+          !playground.querySelector("button:focus-visible,select:focus-visible,input:focus-visible")) {
+        playground.classList.add("quiet");
+      }
+    }, 900);
+  }
+}
+
+function expanded(value) {
+  playground.classList.toggle("expanded", value);
+  $("expand").textContent = value ? "Exit fullscreen" : "Fullscreen";
+  revealControls();
+  if (value) viewer.focus({preventScroll:true});
+  else {
+    $("expand").focus({preventScroll:true});
+    playground.scrollIntoView({block:"center", behavior:"instant"});
+  }
+}
+
+async function toggleFullscreen() {
+  try {
+    if (document.fullscreenElement === playground) await document.exitFullscreen();
+    else if (document.fullscreenEnabled && playground.requestFullscreen) await playground.requestFullscreen();
+    else expanded(!playground.classList.contains("expanded"));
+  } catch (error) {
+    $("origin").textContent = `Fullscreen unavailable: ${error.message}`;
+  }
+}
+
+document.addEventListener("fullscreenchange", () => expanded(document.fullscreenElement === playground));
+$("expand").onclick = toggleFullscreen;
+viewer.ondblclick = event => {
+  if (!event.target.closest("input,button")) toggleFullscreen();
+};
+$("split").oninput = event => $("screens").style.setProperty("--split", `${event.target.value}%`);
+for (const type of ["pointermove","pointerdown","focusin"]) {
+  playground.addEventListener(type, revealControls);
+}
+
+const studyLoader = clips.loader($("studyLoad"));
+const referencePlayer = $("reference").querySelector(".player");
+const referenceCanvas = $("reference").querySelector("canvas");
+let selection;
 
 function pause() {
   clearTimeout(introTimer);
+  clearTimeout(seekTimer);
   generation++;
+  for (const video of selection?.videos || []) video.pause();
   playing = false;
+  revealControls();
   $("play").textContent = progress === 1 ? "Replay" : "Play";
+}
+
+function clearStudy() {
+  pause();
+  studyLoader.cancel();
+  selection = null;
+  $("primary").replaceChildren();
+  referencePlayer.replaceChildren();
+  $("still").hidden = false;
+  $("study").hidden = $("primary").hidden = true;
+  $("reference").hidden = $("comparisonLabel").hidden = true;
 }
 
 function updateTimeline(fraction) {
@@ -226,51 +340,105 @@ function updateTimeline(fraction) {
 }
 
 function poster() {
-  pause();
+  clearStudy();
   previewStill = true;
-  $("still").hidden = false;
-  $("study").hidden = true;
   updateTimeline(presets[featured].preview);
   $("play").textContent = "Play";
   $("origin").textContent = `${fps} fps · Native preview`;
 }
 
-async function show(fraction, animate = false, intro = false) {
+function cancelStudy() {
+  $("compare").checked = $("inspect").checked = false;
+  $("pattern").value = "closeup";
+  selectStudy(featured);
+  poster();
+}
+
+function playbackRate() {
+  if (!selection?.videos) return;
+  const [main, reference] = selection.videos;
+  main.playbackRate = Number($("speed").value);
+  if (reference) reference.playbackRate = main.playbackRate*reference.duration/main.duration;
+}
+
+function follow(video, ticket) {
+  const tick = () => {
+    if (generation !== ticket || !playing) return;
+    updateTimeline(Math.min(1,video.currentTime/video.duration));
+    if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(tick);
+    else requestAnimationFrame(tick);
+  };
+  tick();
+}
+
+async function show(fraction, animate = false, intro = false, requestedTier) {
   introPending = false;
-  clearTimeout(introTimer);
-  const ticket = ++generation;
+  pause();
   const pattern = $("pattern").value;
-  const duration = presets[presetKey].ms;
   const compare = $("compare").checked && presetKey !== "smooth";
-  $("reference").hidden = !compare;
-  $("comparisonLabel").hidden = !compare;
-  $("origin").textContent = "Loading native frames…";
-  $("play").textContent = animate ? "Pause" : "Play";
-  playing = animate;
-  let previous;
+  const names = [`${pattern}-${presetKey}`];
+  if (compare) names.push(`${pattern}-smooth`);
+  const inspect = $("inspect").checked && !animate;
+  $("inspect").checked = inspect;
+  const id = names.join(",");
+  if ((inspect && selection) || (!inspect && selection?.id !== id) || requestedTier || selection?.stale) clearStudy();
+  const ticket = generation;
   try {
-    while (generation === ticket) {
-      const requests = [tile($("study"), `${pattern}-${presetKey}`, presetKey, fraction)];
-      if (compare) requests.push(tile($("reference").querySelector("canvas"), `${pattern}-smooth`, "smooth", fraction));
+    if (inspect) {
+      $("origin").textContent = "Loading original frame…";
+      const requests = [tile($("study"), names[0], presetKey, fraction)];
+      if (compare) requests.push(tile(referenceCanvas, names[1], "smooth", fraction));
       const draws = await Promise.all(requests);
       if (generation !== ticket) return;
       draws.forEach(draw => draw());
-      $("study").hidden = false;
-      $("still").hidden = true;
-      updateTimeline(fraction);
-      $("origin").textContent = `${fps} fps · Native frames${compare ? " · Matched progress" : ""}`;
-      if (!animate || fraction === 1) {
-        pause();
-        if (intro) introTimer = setTimeout(poster, 650);
+      $("origin").textContent = "Lossless inspection · Play returns to buffered video";
+    } else {
+      if (!selection) {
+        const tier = requestedTier || clips.bufferedProfile(names[0]);
+        const ready = studyLoader.load(names, tier, q => show(fraction, animate, false, q), cancelStudy);
+        selection = {id, tier, ready};
+      }
+      const videos = await selection.ready;
+      if (generation !== ticket) return;
+      if (!videos) {
+        selection = null;
+        $("origin").textContent = "Animation unavailable";
         return;
       }
-      const now = await nextPaint();
-      if (previous) fraction = Math.min(1, fraction + Math.min(50, now-previous)*Number($("speed").value)/duration);
-      previous = now;
+      if (!selection.videos) {
+        selection.videos = videos;
+        $("primary").replaceChildren(videos[0]);
+        if (compare) referencePlayer.replaceChildren(videos[1]);
+      }
+      $("origin").textContent = `${clips.labels[selection.tier]} · Buffered${compare ? " · Matched progress" : ""}`;
+      playbackRate();
+      for (const video of videos) {
+        const time = fraction*video.duration;
+        if (Math.abs(video.currentTime-time) > 0.001) video.currentTime = time;
+      }
+    }
+    $("study").hidden = referenceCanvas.hidden = !inspect;
+    $("primary").hidden = referencePlayer.hidden = inspect;
+    $("reference").hidden = $("comparisonLabel").hidden = !compare;
+    $("still").hidden = true;
+    updateTimeline(fraction);
+    if (animate) {
+      playing = true;
+      revealControls();
+      $("play").textContent = "Pause";
+      const [main] = selection.videos;
+      main.onended = () => {
+        if (generation !== ticket) return;
+        updateTimeline(1);
+        pause();
+        if (intro) introTimer = setTimeout(poster, 650);
+      };
+      await Promise.all(selection.videos.map(video => video.play()));
+      follow(main, ticket);
     }
   } catch (error) {
     if (generation === ticket) {
-      pause();
+      clearStudy();
       $("origin").textContent = error.message;
     }
   }
@@ -279,6 +447,7 @@ async function show(fraction, animate = false, intro = false) {
 function selectStudy(key) {
   presetKey = key;
   const preset = presets[key];
+  $("presetMenu").value = key;
   for (const button of $("presets").children) button.setAttribute("aria-pressed", button.value === key);
   $("selected").textContent = $("comparisonLabel").textContent = preset.name;
   $("duration").textContent = `${(preset.ms/1000).toFixed(2)} s`;
@@ -289,7 +458,7 @@ function selectStudy(key) {
 }
 function choose(key) {
   selectStudy(key);
-  previewStill = !allowAuto();
+  previewStill = !allowAuto() || $("inspect").checked;
   if (previewStill) show(presets[key].preview);
   else show(0, true);
 }
@@ -303,11 +472,18 @@ for (const [key, preset] of Object.entries(presets)) {
   }
   button.onclick = () => choose(key);
   $("presets").append(button);
+  $("presetMenu").add(new Option(preset.name, key));
 }
 selectStudy(featured);
 poster();
+$("presetMenu").onchange = event => choose(event.target.value);
 $("pattern").onchange = () => choose(presetKey);
 $("compare").onchange = () => show(progress, playing);
+$("inspect").onchange = () => {
+  $("labSettings").hidePopover();
+  show(progress);
+};
+$("speed").onchange = playbackRate;
 $("play").onclick = () => {
   if (playing) pause();
   else show(previewStill || progress === 1 ? 0 : progress, true);
@@ -315,8 +491,40 @@ $("play").onclick = () => {
 };
 $("seek").oninput = () => {
   previewStill = false;
-  show($("seek").value/1000);
+  const fraction = $("seek").value/1000;
+  if ($("inspect").checked) {
+    pause();
+    updateTimeline(fraction);
+    seekTimer = setTimeout(() => show(fraction), 100);
+  } else show(fraction);
 };
+
+document.addEventListener("keydown", event => {
+  if (event.ctrlKey || event.altKey || event.metaKey || event.defaultPrevented) return;
+  if (!playground.contains(event.target) && !(inView && event.target === document.body)) return;
+  if ($("labSettings").matches(":popover-open")) return;
+  revealControls();
+  if (event.key === "Escape" && playground.classList.contains("expanded")) {
+    toggleFullscreen();
+    return;
+  }
+  if (event.target.closest("select,input:not(#seek),a")) return;
+  if (event.key.toLowerCase() === "f") {
+    if (!event.repeat) toggleFullscreen();
+  } else if (event.code === "Space" && !event.target.closest("button")) {
+    if (!event.repeat) $("play").click();
+  } else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+    const sequence = `${$("pattern").value}-${presetKey}`;
+    const tier = selection?.tier || clips.bufferedProfile(sequence);
+    const inspect = $("inspect").checked;
+    const rate = !inspect && tier === "lite" ? 30 : fps;
+    const count = Math.round((selection?.videos?.[0].duration ?? presets[presetKey].ms/1000)*rate);
+    const frame = Math.round(progress*count) + (event.key === "ArrowLeft" ? -1 : 1);
+    previewStill = false;
+    show(Math.min(1,Math.max(0,frame/count)));
+  } else return;
+  event.preventDefault();
+});
 
 const descriptions = {
   layouts:"Search saved layouts, inspect their icon maps and assign up to three quick slots.",
@@ -343,19 +551,105 @@ choices("tour", button => {
   $("shot").alt = button.textContent;
   $("annotation").textContent = descriptions[key];
 });
+function setStory(video, name) {
+  video.cancelBuffer();
+  video.preload = "none";
+  video.dataset.story = name;
+  video.src = motion.clips[name][clips.profile()].url;
+}
+const stories = document.querySelectorAll("video[data-story]");
+for (const video of stories) {
+  const notice = document.createElement("div");
+  notice.className = "buffer";
+  notice.hidden = true;
+  const message = document.createElement("span");
+  message.setAttribute("role", "status");
+  const action = document.createElement("button");
+  notice.append(message, action);
+  video.after(notice);
+  let preparing = false;
+  let timeout;
+  let indicator;
+  video.cancelBuffer = () => {
+    preparing = false;
+    clearTimeout(timeout);
+    clearTimeout(indicator);
+    notice.hidden = true;
+  };
+  function failed() {
+    video.cancelBuffer();
+    notice.hidden = false;
+    message.textContent = "Could not play the video.";
+    action.textContent = "Retry";
+    action.onclick = () => {
+      setStory(video, video.dataset.story);
+      video.startStory();
+    };
+  }
+  video.startStory = () => {
+    video.play().catch(error => {
+      if (error.name !== "AbortError") failed();
+    });
+  };
+  function playBuffered() {
+    if (!preparing || !video.buffered.length) return;
+    // Buffer through the first particle burst; the remaining story streams normally.
+    if (video.buffered.start(0) > 0.1 || video.buffered.end(0) < Math.min(3, video.duration-0.1)) return;
+    video.cancelBuffer();
+    video.startStory();
+  }
+  video.addEventListener("play", () => {
+    if (video.currentTime > 0 || video.readyState >= 3 || location.protocol === "file:") return;
+    video.pause();
+    if (preparing) return;
+    preparing = true;
+    video.preload = "auto";
+    indicator = setTimeout(() => {
+      notice.hidden = false;
+      message.textContent = "Buffering video…";
+      action.textContent = "Cancel";
+      action.onclick = () => setStory(video, video.dataset.story);
+    }, 150);
+    timeout = setTimeout(failed, 20000);
+    playBuffered();
+  });
+  video.addEventListener("progress", playBuffered);
+  video.addEventListener("loadeddata", playBuffered);
+  video.addEventListener("error", failed);
+  setStory(video, video.dataset.story);
+}
+document.addEventListener("throughput", () => {
+  for (const video of stories) {
+    if (video.paused && video.readyState === 0 && video.preload === "none") {
+      const url = motion.clips[video.dataset.story][clips.profile()].url;
+      if (video.getAttribute("src") !== url) video.src = url;
+    }
+  }
+});
+document.addEventListener("qualitychange", () => {
+  if (pendingMove && !moving) pendingMove();
+  else if (!moving) desktopLoader.cancel();
+  for (const video of stories) {
+    if (video.paused) setStory(video, video.dataset.story);
+  }
+  if (selection && playing) {
+    selection.stale = true;
+  } else if (selection) {
+    clearStudy();
+    show(progress);
+  }
+});
 choices("stories", button => {
   const film = $("film");
-  film.src = `media/${button.dataset.film}.mp4`;
+  setStory(film, button.dataset.film);
   film.setAttribute("aria-label", button.textContent);
-  film.play().catch(error => {
-    if (error.name !== "AbortError") film.after(`Playback failed: ${error.message}`);
-  });
+  film.startStory();
 });
 const preload = new IntersectionObserver(entries => {
   for (const entry of entries) {
     if (!entry.isIntersecting || document.hidden || !allowAuto()) continue;
-    if (entry.target === $("demo")) loadSheet(`${shuffles[0]}-work`, 0);
-    else if (introPending) loadSheet(`closeup-${featured}`, 0);
+    if (entry.target === $("demo")) clips.prefetch(`${shuffles[0]}-work`);
+    else if (introPending) clips.prefetch(`closeup-${featured}`);
     preload.unobserve(entry.target);
   }
 }, {rootMargin:"240px"});
@@ -377,16 +671,25 @@ const observer = new IntersectionObserver(entries => {
     if (entry.target === $("views")) {
       inView = entry.intersectionRatio >= 0.35;
       if (inView) startIntro();
-      else if (!entry.isIntersecting) pause();
-    } else if (!entry.isIntersecting) entry.target.pause();
+      else if (!entry.isIntersecting) {
+        if (selection && !selection.videos) cancelStudy();
+        else pause();
+      }
+    } else if (!entry.isIntersecting) {
+      entry.target.cancelBuffer();
+      entry.target.pause();
+    }
   }
 }, {threshold:[0,0.35]});
 observer.observe($("views"));
-document.querySelectorAll("video").forEach(video => observer.observe(video));
+stories.forEach(video => observer.observe(video));
 reduced.addEventListener("change", () => { if (reduced.matches) pause(); });
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) {
     pause();
-    document.querySelectorAll("video").forEach(video => video.pause());
+    stories.forEach(video => {
+      video.cancelBuffer();
+      video.pause();
+    });
   } else startIntro();
 });

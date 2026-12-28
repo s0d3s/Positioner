@@ -23,6 +23,14 @@ README = MEDIA / "readme"
 SOCIAL = ROOT / "social"
 FRAMES = MEDIA / "frames"
 SAMPLES = (0, 0.1, 0.25, 0.5, 0.75, 0.9, 1)
+PROFILES = {"lite": (640, 360, 30, 21), "balanced": (854, 480, 60, 20)}
+
+
+def desktop_scale(width, height):
+    # The artwork is full-range sRGB. Convert the matrix and levels, not just the MP4 tags.
+    return (f"scale={width}:{height}:flags=lanczos+accurate_rnd:in_range=pc:"
+            "out_range=tv:out_color_matrix=bt709,format=yuv420p,"
+            "setparams=range=limited:color_primaries=bt709:color_trc=iec61966-2-1:colorspace=bt709")
 
 
 def encode(*args) -> None:
@@ -64,16 +72,46 @@ def delivery(source, output, width):
 
 
 def fidelity(source, output, width):
+    return compare_frames(source, output, f"scale={width}:-2:flags=lanczos,format=yuv420p", FPS)
+
+
+def compare_frames(source, output, filters, rate):
     # MKV timestamps have millisecond precision. Compare frame i to frame i, not to its previous PTS.
     score = subprocess.run([
         "ffmpeg", "-hide_banner", "-nostats", "-i", source, "-i", output, "-filter_complex",
-        f"[0:v]scale={width}:-2:flags=lanczos,format=yuv420p,settb=1/60,setpts=N[ref];"
-        "[1:v]settb=1/60,setpts=N[out];[out][ref]ssim", "-f", "null", "-"
+        f"[0:v]{filters},settb=1/{rate},setpts=N[ref];"
+        f"[1:v]settb=1/{rate},setpts=N[out];[out][ref]ssim", "-f", "null", "-"
     ], stderr=subprocess.PIPE, check=True, text=True).stderr
     match = re.search(r"All:([0-9.]+)", score)
     if not match or float(match[1]) < 0.98:
         raise ValueError(f"Delivery fidelity check failed: {output}: {score[-400:]}")
     return float(match[1])
+
+
+def web_clips(name, source, duration):
+    scores = {}
+    for profile, (width, height, rate, crf) in PROFILES.items():
+        output = MEDIA / f"{name}-{profile}.mp4"
+        # The reference studies include an extra endpoint for scrubbing, not playback.
+        scale = (desktop_scale(width, height) if name in ROUTES else
+                 f"scale={width}:{height}:flags=lanczos,format=yuv420p")
+        filters = f"fps={rate}:round=up,trim=end_frame={round(duration*rate)},{scale}"
+        encode("-i", source, "-vf", filters, "-an", "-c:v", "libx264", "-preset", "fast",
+               "-crf", str(crf), "-g", str(rate//2), "-movflags", "+faststart", output)
+        scores[output.name] = compare_frames(source, output, filters, rate)
+    return scores
+
+
+def clip_manifest(scores):
+    clips = {}
+    for filename in scores:
+        name, _, profile = Path(filename).stem.rpartition("-")
+        if profile in PROFILES:
+            path = MEDIA / filename
+            clips.setdefault(name, {})[profile] = {
+                "url": f"media/{filename}?v={digest(path)[:16]}", "bytes": path.stat().st_size,
+            }
+    return clips
 
 
 def animate(path: Path, *inputs, filters: str) -> None:
@@ -100,6 +138,7 @@ def render(renderer: Renderer, name: str, target: str = "all") -> dict:
     if target != "readme":
         output = MEDIA / f"{name}.mp4"
         scores[output.name] = delivery(source, output, 1920 if name == "hero" else 1280)
+        scores.update(web_clips(name, source, STORIES[name]["duration"]))
         if name == "hero":
             encode("-i", source, "-vf", "scale=1920:1080:flags=lanczos", "-an", "-c:v", "libvpx-vp9", "-b:v", "0",
                    "-crf", "34", "-pix_fmt", "yuv420p", "-row-mt", "1", "-speed", "5", MEDIA / "hero.webm")
@@ -177,20 +216,37 @@ def gallery(renderer, target, scores):
             verify_master(source, expected, 1280, 720)
             output = MEDIA / f"{name}.mp4"
             scores[output.name] = delivery(source, output, 1280)
+            if target != "readme":
+                scores.update(web_clips(name, source, scene.duration))
             for i, raw in expected.items():
                 sheet = QImage(str(FRAMES / f"{name}-{i//6}.webp"))
                 tile = sheet.copy(i%3*1280, i%6//3*720, 1280, 720).convertToFormat(QImage.Format_ARGB32)
                 if bytes(tile.constBits()) != raw:
                     raise ValueError(f"Browser sheet mismatch: {name} at frame {i}")
     if target != "readme":
+        background = renderer.background.scaled(960, 540, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+        # A paused, single-frame video takes the same browser color path as the route clips.
+        with master("desktop-still", 960, 540) as (source, write):
+            write(background)
+        still = MEDIA / "desktop-still.mp4"
+        filters = desktop_scale(*PROFILES["balanced"][:2])
+        encode("-i", source, "-vf", filters, "-frames:v", "1", "-c:v", "libx264",
+               "-preset", "fast", "-crf", "18", "-movflags", "+faststart", still)
+        scores[still.name] = compare_frames(source, still, filters, FPS)
         for route, (a, b, key) in ROUTES.items():
             scene = renderer.scene(LAYOUTS[a], LAYOUTS[b], 48, PRESETS[key], 960)
-            for _ in sheets(route, scene):
-                pass
+            with master(route, 960, 540) as (source, write):
+                for i in range(round(scene.duration*FPS)+1):
+                    image = background.copy()
+                    with QPainter(image) as painter:
+                        painter.drawImage(0, 0, scene.sample(min(i/FPS, scene.duration)))
+                    write(image)
+            scores.update(web_clips(route, source, scene.duration))
     if target != "website":
         montage()
     report["files"] = {path.relative_to(MEDIA).as_posix(): digest(path)
-                       for path in [*FRAMES.glob("*.webp"), *(MEDIA / name for name in scores)]}
+                       for path in [*(p for study in STUDIES for p in FRAMES.glob(f"{study}-*.webp")),
+                                    *(MEDIA / name for name in scores)]}
     (MEDIA / "native.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
 
 
@@ -208,7 +264,8 @@ def montage() -> None:
 def check_video(path: Path, w: int, h: int, seconds: float, fps: int = FPS) -> None:
     result = subprocess.check_output([
         "ffprobe", "-v", "error", "-select_streams", "v:0", "-count_frames",
-        "-show_entries", "stream=width,height,nb_read_frames:format=duration", "-of", "json", path
+        "-show_entries", "stream=width,height,nb_read_frames,color_range,color_space,color_primaries,color_transfer:format=duration",
+        "-of", "json", path
     ])
     info = json.loads(result)
     stream = info["streams"][0]
@@ -216,6 +273,12 @@ def check_video(path: Path, w: int, h: int, seconds: float, fps: int = FPS) -> N
             or abs(float(info["format"]["duration"])-seconds) > 0.05
             or int(stream["nb_read_frames"]) != round(fps*seconds)):
         raise ValueError(f"Wrong video dimensions or timing: {path}: {info}")
+    if path.stem == "desktop-still" or path.stem.rpartition("-")[0] in ROUTES:
+        tags = tuple(stream.get(k) for k in ("color_range", "color_space", "color_primaries", "color_transfer"))
+        if tags != ("tv", "bt709", "bt709", "iec61966-2-1"):
+            raise ValueError(f"Incorrect desktop color space: {path}: {tags}")
+        if path.stem == "desktop-still":
+            return
     samples = subprocess.check_output(["ffmpeg", "-v", "error", "-i", path, "-vf", "fps=4,scale=48:27",
                                        "-f", "rawvideo", "-pix_fmt", "gray", "-"])
     frames = {samples[i:i+1296] for i in range(0, len(samples), 1296)}
@@ -278,8 +341,6 @@ def validate(target: str) -> None:
         verified(clip)
         check_video(clip, 1280, 720, PRESETS[key]["ms"]/1000+1/FPS)
         budget(clip, 5000)
-    if target != "readme":
-        sequences.update({name: spec[2] for name, spec in ROUTES.items()})
     for name, key in sequences.items():
         for i in range(round(PRESETS[key]["ms"]*FPS/1000)//6+1):
             verified(FRAMES / f"{name}-{i}.webp")
@@ -303,6 +364,22 @@ def validate(target: str) -> None:
             check_image(path, size, 2 if name == "gallery" else STORIES[name]["duration"])
             budget(path, 5000 if name == "hero" else 1500)
     if target != "readme":
+        still = MEDIA / "desktop-still.mp4"
+        verified(still)
+        check_video(still, *PROFILES["balanced"][:2], 1/FPS)
+        budget(still, 25)
+        sequences.update({name: spec[2] for name, spec in ROUTES.items()})
+        durations = {name: PRESETS[key]["ms"]/1000 for name, key in sequences.items()}
+        durations.update({name: story["duration"] for name, story in STORIES.items()})
+        if manifest["clips"] != clip_manifest(report["scores"]) or set(manifest["clips"]) != set(durations):
+            raise ValueError("Stale or incomplete web clip manifest")
+        for name, seconds in durations.items():
+            for profile, (width, height, rate, _) in PROFILES.items():
+                path = MEDIA / f"{name}-{profile}.mp4"
+                verified(path)
+                check_video(path, width, height, seconds, rate)
+                if name in (f"closeup-{FEATURED}", f"{SHUFFLES[0]}-work"):
+                    budget(path, 250 if profile == "lite" else 500)
         check_image(MEDIA / "poster.webp", (1920, 1080))
         budget(MEDIA / "poster.webp", 500)
         for name in STORIES:

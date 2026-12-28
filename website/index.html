@@ -32,6 +32,7 @@
   }
   </script>
   <script defer src="media/motion.js"></script>
+  <script defer src="clips.js"></script>
   <script defer src="site.js"></script>
 </head>
 <body>
@@ -55,6 +56,7 @@
     <div class="device" id="demo" tabindex="-1">
       <div class="bar">
         <span class="live"><i></i> Browser demo · Preview</span>
+        <select class="quality" aria-label="Demo video quality"></select>
         <div class="controls">
           <button id="shuffle">Shuffle</button>
           <button id="hide">Hide icons</button>
@@ -62,8 +64,9 @@
         </div>
       </div>
       <div id="stage">
+        <video id="wallpaper" class="board" muted playsinline preload="auto" aria-hidden="true" hidden></video>
         <div id="desktop" class="board"></div>
-        <canvas id="overlay" class="board" width="960" height="540" hidden aria-hidden="true"></canvas>
+        <div id="overlay" class="board" hidden aria-hidden="true"></div>
         <div class="panel">
           <div class="panel-head"><b>Positioner</b><span id="effect"></span></div>
           <div class="slots">
@@ -74,6 +77,12 @@
         </div>
       </div>
       <div class="bar bottom">
+        <div class="buffer" id="desktopLoad" hidden>
+          <span role="status"></span>
+          <button data-action="lite">Use Lite</button>
+          <button data-action="retry">Retry</button>
+          <button data-action="cancel">Cancel</button>
+        </div>
         <span id="status" role="status">Icons scattered. Select Restore layout to bring them back.</span>
         <button id="replay">↻ Replay</button>
       </div>
@@ -91,10 +100,16 @@
     <h2>Work. Focus. <em>Play.</em></h2>
     <p>Keep projects on the left, move distractions to the right or line up shortcuts across the top. Each slot shows a map of its saved layout.</p>
     <div class="feature-grid">
-      <video id="film" playsinline controls muted loop preload="none" poster="media/poster.webp" aria-label="Disintegration restores Work, then switch to Focus and Play, gather and return">
-        <source src="media/hero.mp4" type="video/mp4">
-        <source src="media/hero.webm" type="video/webm">
-      </video>
+      <div>
+        <video id="film" data-story="hero" playsinline controls muted loop preload="none" poster="media/poster.webp" aria-label="Disintegration restores Work, then switch to Focus and Play, gather and return">
+          <source src="media/hero-lite.mp4" type="video/mp4">
+          <source src="media/hero.webm" type="video/webm">
+        </video>
+        <div class="film-controls">
+          <select class="quality" aria-label="Story video quality"></select>
+          <a href="media/hero.mp4">Open 1080p60 film ↗</a>
+        </div>
+      </div>
       <div id="stories" class="choices" aria-label="Product demonstrations">
         <button data-film="hero" aria-pressed="true">See it in 14 seconds</button>
         <button data-film="restore">Restore a scrambled desktop</button>
@@ -109,32 +124,62 @@
     </div>
     <small>Positioner’s real rendering engine, with sample icons and mock UI data.</small>
   </section>
-  <section class="chapter" id="motion">
-    <div class="eyebrow">Preview / Animate your desktop icons</div>
-    <h2>Make every move <em>yours.</em></h2>
-    <p>Watch Disintegration dissolve icons into particles, then try Silk, Vortex or Digital. Slow the movement down or compare it with Smooth.</p>
+  <section class="chapter" id="motion" aria-labelledby="motionTitle">
+    <div class="motion-heading">
+      <div>
+        <div class="eyebrow">Preview / Animate your desktop icons</div>
+        <h2 id="motionTitle">Motion <em>playground</em></h2>
+      </div>
+      <button id="expand" aria-keyshortcuts="f" title="Toggle fullscreen (F)">Fullscreen</button>
+    </div>
     <div class="lab device">
-      <div id="presets" class="controls" aria-label="Transition presets"></div>
-      <div class="study-title"><strong id="selected"></strong><span id="duration"></span></div>
-      <p id="description"></p>
-      <div id="views">
-        <figure id="reference" hidden>
-          <canvas width="1280" height="720" aria-label="Smooth reference"></canvas>
-          <figcaption>Smooth</figcaption>
-        </figure>
-        <figure>
-          <img id="still" src="media/featured.webp" width="1280" height="720" loading="lazy" alt="Native effect close-up">
-          <canvas id="study" width="1280" height="720" hidden aria-label="Native transition frames"></canvas>
-          <figcaption id="comparisonLabel" hidden></figcaption>
-        </figure>
+      <div class="study-controls">
+        <div id="presets" class="controls" aria-label="Transition presets"></div>
+        <select id="presetMenu" aria-label="Transition preset"></select>
+        <div class="study-title"><strong id="selected"></strong><span id="duration"></span>
+          <span id="description"></span>
+        </div>
+      </div>
+      <div id="views" tabindex="0" role="group" aria-label="Transition viewer" aria-keyshortcuts="Space ArrowLeft ArrowRight f">
+        <div id="screens">
+          <figure id="reference" hidden>
+            <div class="player"></div>
+            <canvas width="1280" height="720" aria-label="Smooth reference"></canvas>
+            <figcaption>Smooth</figcaption>
+          </figure>
+          <figure>
+            <img id="still" src="media/featured.webp" width="1280" height="720" loading="lazy" alt="Native effect close-up">
+            <div class="player" id="primary" hidden></div>
+            <canvas id="study" width="1280" height="720" hidden aria-label="Native transition frames"></canvas>
+            <figcaption id="comparisonLabel" hidden></figcaption>
+          </figure>
+          <input type="range" id="split" min="0" max="100" value="50" aria-label="Reveal Smooth reference">
+        </div>
+        <div class="buffer" id="studyLoad" hidden>
+          <span role="status"></span>
+          <button data-action="lite">Use Lite</button>
+          <button data-action="retry">Retry</button>
+          <button data-action="cancel">Cancel</button>
+        </div>
       </div>
       <div class="transport">
-        <button id="play">Play</button>
-        <input type="range" id="seek" min="0" max="1000" value="0" aria-label="Preview timeline">
-        <output for="seek" id="clock"></output>
-        <label>Speed <select id="speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option></select></label>
-        <label>Scene <select id="pattern"><option value="closeup">Close-up</option><option value="desktop">Desktop</option><option value="showcase">Coordinated</option></select></label>
-        <label><input id="compare" type="checkbox"> Compare Smooth</label>
+        <div class="timeline">
+          <button id="play">Play</button>
+          <input type="range" id="seek" min="0" max="1000" value="0" aria-label="Preview timeline">
+          <output for="seek" id="clock"></output>
+        </div>
+        <div class="play-options">
+          <select id="speed" aria-label="Speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option></select>
+          <select id="pattern" aria-label="Scene"><option value="closeup">Close-up</option><option value="desktop">Desktop</option><option value="showcase">Coordinated</option></select>
+          <label><input id="compare" type="checkbox"> Compare<span> Smooth</span></label>
+          <button id="options" popovertarget="labSettings">Options</button>
+        </div>
+      </div>
+      <div id="labSettings" popover aria-label="Playback options">
+        <button popovertarget="labSettings" popovertargetaction="hide" aria-label="Close options">×</button>
+        <label>Quality <select class="quality" aria-label="Motion Lab quality"></select></label>
+        <label><input id="inspect" type="checkbox"> Inspect lossless frames</label>
+        <small>Focus the preview. Space plays or pauses. ← / → step one frame. F toggles fullscreen.</small>
       </div>
     </div>
     <small><span id="origin" role="status"></span> · <a id="movie">Open 60 fps video ↗</a></small>
@@ -168,17 +213,17 @@
     <h2>From the desk <em>to the road.</em></h2>
     <div class="cards">
       <article>
-        <video controls playsinline muted loop preload="none" src="media/displays.mp4" poster="media/displays.webp" aria-label="Simulated laptop and dual monitor arrangements"></video>
+        <video controls playsinline muted loop preload="none" data-story="displays" src="media/displays-lite.mp4" poster="media/displays.webp" aria-label="Simulated laptop and dual monitor arrangements"></video>
         <h3>Plan for each screen</h3>
         <p>Use physical pixels, reserve grid cells, fit to the work area or move to your primary display.</p>
       </article>
       <article>
-        <video controls playsinline muted loop preload="none" src="media/reconnect.mp4" poster="media/layouts.webp" aria-label="Simulated restoration on display reconnection"></video>
+        <video controls playsinline muted loop preload="none" data-story="reconnect" src="media/reconnect-lite.mp4" poster="media/layouts.webp" aria-label="Simulated restoration on display reconnection"></video>
         <h3>Reconnect and restore</h3>
         <p>Opt in to a layout when its displays reconnect, or choose a quick slot to restore at sign-in.</p>
       </article>
       <article>
-        <video controls playsinline muted loop preload="none" src="media/recovery.mp4" poster="media/recovery.webp" aria-label="Simulated undo after restoring Play"></video>
+        <video controls playsinline muted loop preload="none" data-story="recovery" src="media/recovery-lite.mp4" poster="media/recovery.webp" aria-label="Simulated undo after restoring Play"></video>
         <h3>Change your mind</h3>
         <p>Undo a verified restore, inspect partial results or recover a protected layout after an interrupted move.</p>
       </article>

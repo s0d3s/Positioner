@@ -16,8 +16,9 @@ uv run --locked python -m tools.promo validate
 ```
 
 The site is self-contained. For a Pages-like preview, run the following and
-open <http://127.0.0.1:8731/>. Stop it with Ctrl+C. Directly opening the HTML
-also works for the simulator, but some embedded browsers block local videos.
+open <http://127.0.0.1:8731/>. Stop it with Ctrl+C. Use HTTP to test buffering
+and caching. Opening the HTML directly uses local video URLs instead; some
+embedded browsers block local videos.
 
 ```powershell
 uv run --locked python -m http.server 8731 --bind 127.0.0.1 --directory artifacts\promo\site
@@ -35,7 +36,8 @@ encoder builds can still affect pixels and compressed sizes.
 | --- | --- |
 | `site\media\readme` | 1920 × 600 WebP banner, 30 fps hero and featured close-up, five 24 fps mini-demos and four-shader comparison |
 | `site\media` | Mock captures, icons, 1080p60 MP4/WebM hero, eleven stories, fifteen 720p60 studies and a native fidelity report |
-| `site\media\frames` | On-demand lossless WebP sheets for the comparison viewer and transparent quick-slot animations |
+| `site\media\*-lite.mp4`, `*-balanced.mp4` | Two Web profiles for each of 15 studies, 21 desktop routes and 12 stories |
+| `site\media\frames` | Lossless WebP study sheets, only for explicit still-frame inspection |
 | `social` | 1280 × 640 GitHub preview, 1200 × 630 Open Graph card, 1600 × 900 release cover, banner, 1080p poster, square, vertical and 1080p60 master video |
 | `Positioner-<version>-promo.zip` | Social package; version defaults to `version.json`, or pass `--version v1.2.3` |
 | `captures`, `masters` | Source PNGs, diagnostics and lossless 60 fps RGB masters (1440p hero, 720p studies and stories), not for publication |
@@ -67,7 +69,58 @@ uv run --locked python -m tools.promo site
 builds are for review, **not deployment**. Use `validate --target readme` or
 `validate --target website` for them. Use `--offscreen` for headless capture
 checks only; it uses Basic controls. Native mock rendering is the default.
-After QML changes regenerate the captures first or use a full build.
+After QML changes regenerate the captures first or use a full build. Run a
+full build after changing delivery profiles, routes or the clip manifest;
+`site` alone does not regenerate those assets.
+
+### Slow connections and playback
+
+**Lite** is 640 × 360 at 30 fps; **Balanced** is 854 × 480 at 60 fps.
+**Auto** uses connection hints until a clip download provides a throughput
+sample. It prefers Lite below 4 Mbps or with data saver enabled. The quality
+selectors share one setting. Active playback never changes source mid-move.
+The original 720p60 studies and 1080p60 film remain available as direct links.
+
+Desktop routes composite the original native frames over the same fixed
+wallpaper as the browser. Both tiers and the one-frame `desktop-still.mp4`
+use a limited-range BT.709 matrix, BT.709 primaries and the sRGB transfer
+function. The idle frame uses the browser video decoder to minimize tone
+shifts. The WebP remains the fallback for reduced motion or unavailable
+video. The interactive panel stays separate. Short routes
+and studies download in full before their media clocks start. Comparison
+waits for both tracks and adjusts Smooth's rate to match normalized progress.
+**Options → Inspect lossless frames** pauses playback to request only the requested
+original frame sheets. Play returns to video. Stories buffer the opening
+three seconds and then stream with the browser's media controls.
+
+The Motion playground fits its 16:9 preview in the space left by the controls.
+On small screens use the preset selector and drag the comparison divider;
+on wide screens the two previews appear side by side. **Options** contains
+quality and lossless inspection. With the viewer focused, Space plays or
+pauses, Left/Right step frames and F toggles fullscreen. Double-click the
+viewer to expand it or press Escape to exit.
+
+The browser keeps a 12 MiB in-memory cache of compressed clips. Where Cache
+Storage is available, it also keeps up to 32 responses per site, keyed by
+the content digest in the URL. No service worker or special server settings
+are required. Prefetch is limited to the initial restore, the approaching
+featured study and the likely next slot on faster connections. Data saver
+and reduced motion disable speculative loading and autoplay.
+
+After building the site, run the same Edge checks as the Pages workflow:
+
+```powershell
+uv run --locked --group promo-test python tests\promo_network.py -v
+```
+
+This optional Playwright group uses installed Microsoft Edge. Tests serve
+the built site on a temporary loopback port and throttle Chromium to 1, 3,
+5 and 10 Mbps (100–250 ms latency), with the HTTP cache disabled. They
+measure starts, stalls after playback begins, duration and replay requests,
+and exercise cancellation, retry, Lite switching, idle-to-playback tone,
+responsive comparison and fullscreen controls. Initial
+non-video transfer must stay under 1 MB. The featured and first Work clips
+must stay below 250 KB Lite and 500 KB Balanced per clip.
 
 Edit [scenes.json](../tools/promo/scenes.json) to change the storyboards.
 `moves` are `[time in seconds, destination, preset ID]` and must finish back
@@ -106,12 +159,12 @@ from that first native transition.
 Work puts both columns on the left, Focus moves both to the right and Play
 uses two rows at the top. Browser slot maps and the promo mock read the same
 saved coordinates from `LAYOUTS`. Run the full build after changing them:
-the animation sheets, browser manifest and captured quick panel must match.
+the route videos, browser manifest and captured quick panel must match.
 
 Motion Lab starts with a lightweight Disintegration still at 20% progress
 (frame 18). It plays once on entry, holds the result and returns to the
 still unless the visitor takes control. Reduced motion and browser data
-saver disable automatic playback and speculative sheet loading.
+saver disable automatic playback and speculative clip loading.
 The browser samples the same native frames
 at 1×, 0.5× or 0.25×. Side-by-side Smooth playback uses the same **normalized**
 progress, not the same number of elapsed milliseconds. Fixed desktop routes
@@ -124,7 +177,9 @@ then checks lossless master and browser pixels at 0, 10, 25, 50, 75, 90 and
 100 percent (nearest frame). Video delivery is compressed, not bit-identical:
 the build requires average SSIM of at least 0.98 against the scaled reference.
 Use the lossless masters for archival comparisons. `site\media\native.json`
-records the driver, engine revision, study scores and asset integrity hashes.
+records the driver, engine revision, delivery scores and asset integrity hashes.
+Each Web variant is compared against the lossless master at the same target
+size and frame rate, not against the already compressed full-size video.
 Run a full build before publication; partial builds aren't a release package.
 
 ## Publishing

@@ -2,10 +2,10 @@ name: Positioner promo
 
 on:
   pull_request:
-    paths: [website/**, tools/promo/**, tools/ui/**, src/**, LICENSE, README.md, version.json, uv.lock, .github/workflows/promo.yml]
+    paths: [website/**, tools/promo/**, tools/ui/**, tests/promo_network.py, src/**, LICENSE, README.md, version.json, uv.lock, .github/workflows/promo.yml]
   push:
     branches: [master]
-    paths: [website/**, tools/promo/**, tools/ui/**, src/**, LICENSE, README.md, version.json, uv.lock, .github/workflows/promo.yml]
+    paths: [website/**, tools/promo/**, tools/ui/**, tests/promo_network.py, src/**, LICENSE, README.md, version.json, uv.lock, .github/workflows/promo.yml]
   release:
     types: [published]
   workflow_dispatch:
@@ -81,6 +81,9 @@ jobs:
           } else {
             uv run --locked python -m tools.promo $env:TARGET --warp
           }
+      - name: Check cold and warm playback on slow connections
+        if: env.TARGET == 'all' || env.TARGET == 'website'
+        run: uv run --locked --group promo-test python tests\promo_network.py -v
       - name: Resolve latest published downloads
         if: env.PUBLISH == 'true'
         env:

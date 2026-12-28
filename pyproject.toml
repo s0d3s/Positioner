@@ -12,6 +12,7 @@ dependencies = [
 
 [dependency-groups]
 build = ["cx-freeze", "setuptools"]
+promo-test = ["playwright>=1.55"]
 
 [tool.uv]
 # cx_Freeze builds the standalone application.

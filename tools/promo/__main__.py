@@ -10,7 +10,7 @@ from src.transitions import PRESETS
 from tools.ui.preview import UI, application
 from .art import CAPTURES, CARDS, MEDIA, ROOT, SITE, banner, load, save, theme
 from .capture import screenshots
-from .media import (MOTION, README, SOCIAL, TOUR, contact_sheet, gallery,
+from .media import (MOTION, README, SOCIAL, TOUR, clip_manifest, contact_sheet, gallery,
                     render, validate)
 from .native import build_binding
 from .timeline import STORIES, Renderer, motion_data
@@ -50,7 +50,7 @@ def site_files(release=None, check_readme=True) -> None:
     if release:
         info = json.loads(release.read_text(encoding="utf-8-sig"))
         index.write_text(release_links(index.read_text(encoding="utf-8"), info), encoding="utf-8")
-    for source in ("index.html", "style.css", "site.js"):
+    for source in ("index.html", "style.css", "site.js", "clips.js"):
         code = (SITE / source).read_text(encoding="utf-8")
         for asset in re.findall(r'media/([\w./-]+\.\w+)', code):
             if not (MEDIA / asset).is_file():
@@ -142,7 +142,7 @@ def main():
             if args.target != "readme" or story in ("hero", *MOTION):
                 scores.update(render(renderer, story, args.target))
     gallery(renderer, args.target, scores)
-    data = dict(motion_data(), palette=palette, native=True)
+    data = dict(motion_data(), palette=palette, native=True, clips=clip_manifest(scores))
     (MEDIA / "motion.js").write_text("const motion = " + json.dumps(data) + ";\n", encoding="utf-8")
     if args.action == "build":
         validate(args.target)
