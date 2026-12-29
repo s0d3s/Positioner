@@ -6,13 +6,14 @@ from typing import Optional
 
 from PySide6.QtCore import (Property, QAbstractListModel, QFileSystemWatcher,
                             QModelIndex, QObject, QTimer, Qt, QUrl, Signal, Slot)
-from PySide6.QtGui import QColor, QFont, QFontDatabase, QKeySequence, QShortcut
+from PySide6.QtGui import QColor, QFont, QFontDatabase, QKeySequence, QShortcut, QWindow
 from PySide6.QtQml import QQmlAbstractUrlInterceptor, QQmlApplicationEngine
 from PySide6.QtQuick import QQuickWindow
 from PySide6.QtWidgets import QApplication
 
 from src.data_manager import DEFAULTS
 from src.preview import build_scene
+from src.qml_connections.panel import position_panel
 from src.qml_connections.preview import Frames, compose, initial_state, viewport
 from src.transitions import PRESETS
 
@@ -205,6 +206,10 @@ class MockStudio(QAbstractListModel):
     def showMainWindow(self, value):
         self._shown = value
         self.visibilityChanged.emit()
+
+    @Slot(QWindow, bool)
+    def positionPanel(self, panel: QWindow, initial: bool):
+        position_panel(panel, initial)
 
     @Property(bool, notify=changed)
     def hideShowIsActive(self):

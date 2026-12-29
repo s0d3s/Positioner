@@ -7,17 +7,20 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from PySide6.QtCore import QEventLoop, QObject, QPointF, Qt, QTimer, QUrl
+from PySide6.QtCore import QEventLoop, QObject, QPointF, QRect, Qt, QTimer, QUrl
 from PySide6.QtGui import QImage
 from PySide6.QtNetwork import QNetworkReply
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickItem, QQuickWindow
 from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QMenu
 
 from tools.ui import preview
 from tools.ui.__main__ import arguments
 from src.data_manager import DataManager
 from src.operations import Operations
+from src.positioner import tray_menu
+from src.qml_connections.panel import position_panel
 from src.qml_connections.studio import Studio
 from src.qml_connections.updates import ReleaseChecker, newer_release
 
@@ -286,6 +289,52 @@ class PreviewTests(unittest.TestCase):
         QTest.qWait(30)
         click(studio, "automaticLayout")
         self.assertTrue(model.state["layouts"][0]["automatic"])
+
+    def test_quick_panel_starts_in_primary_work_area_and_tray_recovers_it(self):
+        primary, secondary = Mock(), Mock()
+        primary.availableGeometry.return_value = QRect(0, 40, 1920, 1040)
+        secondary.availableGeometry.return_value = QRect(1920, -600, 1920, 1080)
+        with patch("src.qml_connections.panel.QGuiApplication") as screens:
+            screens.primaryScreen.return_value = primary
+            screens.screens.return_value = [primary, secondary]
+            ui = preview.Preview("default", ("main",))
+            ui.load()
+            panel = ui.windows["main"]
+            expected = QRect(1224, 780, 680, 284)
+            self.assertEqual(panel.geometry(), expected)
+            menu = QMenu()
+            tray_menu(menu, panel.property("appSettings"), panel, self.app)
+            show = next(action for action in menu.actions() if action.text() == "Show control panel")
+            for x, y, restored in ((2050, -400, QRect(2050, -400, 680, 284)),
+                                   (1700, 100, QRect(1700, 100, 680, 284)),
+                                   (3144, 1380, expected)):
+                with self.subTest(x=x, y=y):
+                    panel.setPosition(x, y)
+                    panel.close()
+                    self.assertFalse(panel.isVisible())
+                    show.trigger()
+                    self.assertTrue(panel.isVisible())
+                    self.assertEqual(panel.geometry(), restored)
+
+    def test_panel_expands_on_left_display_and_recovers_after_removal(self):
+        primary, left = Mock(), Mock()
+        primary.availableGeometry.return_value = QRect(0, 0, 1536, 824)
+        left.availableGeometry.return_value = QRect(-1920, 0, 1920, 1040)
+        with patch("src.qml_connections.panel.QGuiApplication") as screens:
+            screens.primaryScreen.return_value = primary
+            screens.screens.return_value = [primary, left]
+            ui = preview.Preview("compact", ("main",))
+            ui.load()
+            panel = ui.windows["main"]
+            QTest.qWait(30)
+            self.assertEqual(panel.geometry(), QRect(952, 596, 568, 212))
+            panel.setPosition(-584, 812)
+            panel.property("appSettings").run("settings", {"compact_panel": False})
+            QTest.qWait(30)
+            self.assertTrue(left.availableGeometry().contains(panel.geometry()))
+            screens.screens.return_value = [primary]
+            position_panel(panel)
+            self.assertTrue(primary.availableGeometry().contains(panel.geometry()))
 
     def test_quick_panel_context_detach_save_and_appearance(self):
         ui = preview.Preview("all-slots-filled", ("main",))

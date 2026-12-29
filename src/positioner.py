@@ -3,24 +3,27 @@ from pathlib import Path
 from typing import Optional
 
 from PySide6.QtCore import Qt, QTimer, QUrl
-from PySide6.QtGui import QFontDatabase, QIcon
+from PySide6.QtGui import QFontDatabase, QIcon, QWindow
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
 from .operations import Operations, Result
+from .qml_connections.panel import position_panel
 from .qml_connections.studio import Studio
 from .qml_connections.updates import ReleaseChecker
+
+
+def show_panel(studio: Studio, window: QWindow) -> None:
+    studio.showMainWindow = True
+    window.showNormal()
+    position_panel(window)
+    window.raise_()
+    window.requestActivate()
 
 
 def tray_menu(menu: QMenu, studio: Studio, window, app: QApplication) -> None:
     state = studio.state
     menu.clear()
-
-    def show():
-        studio.showMainWindow = True
-        window.showNormal()
-        window.raise_()
-        window.requestActivate()
 
     def command(parent, name, action, args, enabled=True):
         item = parent.addAction(name)
@@ -28,7 +31,7 @@ def tray_menu(menu: QMenu, studio: Studio, window, app: QApplication) -> None:
         item.triggered.connect(lambda checked=False: studio.run(action, args))
         return item
 
-    menu.addAction("Show control panel").triggered.connect(show)
+    menu.addAction("Show control panel").triggered.connect(lambda: show_panel(studio, window))
     toggle = "Show icons" if state["hidden"] else "Recover desktop" if state["recovery"] else "Hide icons"
     command(menu, toggle, "toggle", {})
     menu.addSeparator()
@@ -79,10 +82,7 @@ def run_gui(ops: Operations, minimized: bool, initial: Optional[Result]) -> int:
 
         def activate(reason):
             if reason == QSystemTrayIcon.ActivationReason.Trigger:
-                studio.showMainWindow = True
-                window.showNormal()
-                window.raise_()
-                window.requestActivate()
+                show_panel(studio, window)
 
         tray.activated.connect(activate)
         studio.feedback.connect(lambda text: tray.showMessage("Positioner", text))
@@ -93,16 +93,24 @@ def run_gui(ops: Operations, minimized: bool, initial: Optional[Result]) -> int:
             lambda state: refresh.start() if state == Qt.ApplicationState.ApplicationActive else refresh.stop())
         displays = QTimer(singleShot=True, interval=1500)
         displays.timeout.connect(lambda: displays.start() if studio.state["busy"] else studio.run("displays", {}))
+        placement = QTimer(singleShot=True, interval=0)
+        placement.timeout.connect(lambda: position_panel(window))
+
+        def displays_changed():
+            placement.start()
+            displays.start()
 
         def watch_screen(screen):
-            screen.geometryChanged.connect(lambda rect: displays.start())
-            screen.logicalDotsPerInchChanged.connect(lambda dpi: displays.start())
+            screen.geometryChanged.connect(displays_changed)
+            screen.logicalDotsPerInchChanged.connect(displays_changed)
+            screen.availableGeometryChanged.connect(lambda: placement.start())
 
         for screen in app.screens():
             watch_screen(screen)
         app.screenAdded.connect(watch_screen)
-        app.screenAdded.connect(lambda screen: displays.start())
-        app.screenRemoved.connect(lambda screen: displays.start())
+        app.screenAdded.connect(displays_changed)
+        app.screenRemoved.connect(displays_changed)
+        app.primaryScreenChanged.connect(lambda: placement.start())
         studio.run("refresh", {})
         updates.start()
         return app.exec()

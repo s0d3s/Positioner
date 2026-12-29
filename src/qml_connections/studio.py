@@ -2,12 +2,13 @@ from typing import Optional
 
 from loguru import logger
 from PySide6.QtCore import QObject, Property, QThread, QUrl, Signal, Slot
-from PySide6.QtGui import QDesktopServices
+from PySide6.QtGui import QDesktopServices, QWindow
 from PySide6.QtWidgets import QFileDialog, QMessageBox
 
 import version
 from src.operations import Operations, Result
 
+from .panel import position_panel
 from .preview import Frames, initial_state
 from .state import view_state
 from .worker import Worker
@@ -92,6 +93,10 @@ class Studio(QObject):
     def showMainWindow(self, visible):
         self._visible = visible
         self.visibilityChanged.emit()
+
+    @Slot(QWindow, bool)
+    def positionPanel(self, panel: QWindow, initial: bool):
+        position_panel(panel, initial)
 
     @Slot(str, "QVariantMap")
     def run(self, action: str, args: dict) -> None:

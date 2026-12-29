@@ -13,10 +13,7 @@ PositionerWindow {
     property bool showDesktopFlagsWindow: false
     property alias studioPage: workspace.page
     readonly property bool compact: settings.compact_panel
-    onCompactChanged: Qt.callLater(() => {
-        x = Math.max(screen.virtualX, Math.min(x, screen.virtualX + screen.desktopAvailableWidth - width - 16))
-        y = Math.max(screen.virtualY, Math.min(y, screen.virtualY + screen.desktopAvailableHeight - height - 16))
-    })
+    onCompactChanged: Qt.callLater(() => studio.positionPanel(panel, false))
     readonly property bool writable: !info.busy && !info.recovery
     title: "Positioner"
     quickPanel: true
@@ -56,10 +53,7 @@ PositionerWindow {
         workspace.raise()
         workspace.requestActivate()
     }
-    Component.onCompleted: {
-        x = screen.virtualX + screen.desktopAvailableWidth - width - 16
-        y = screen.virtualY + screen.desktopAvailableHeight - height - 16
-    }
+    Component.onCompleted: studio.positionPanel(panel, true)
     actions: [
         ActionButton {
             objectName: "toggleIcons"

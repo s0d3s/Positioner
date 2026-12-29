@@ -22,8 +22,11 @@ Each layout can override the panel transition; choose **Use panel selection**
 to clear the override. Explicit CLI transitions and **Restore instantly**
 take precedence.
 
-Drag a title bar to move a window. The panel's minus button hides Positioner
-to the tray; the other windows have independent close and resize controls.
+The quick panel opens at the bottom right of the primary display. Drag its
+title bar to move it. The minus button hides it to the tray. Click the tray
+icon or choose **Show control panel** to bring it back. If a display change
+leaves the panel off-screen, Positioner moves it back into view.
+The other windows have independent close and resize controls.
 Double-click Studio's title to maximize or restore. Select the panel status
 to open operation details. **Open Studio** to search and manage layouts.
 
