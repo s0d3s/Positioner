@@ -91,5 +91,9 @@ def execute(ops: Operations, args: argparse.Namespace) -> Optional[Result]:
             if result.partial:
                 return result
     if args.save_slot is not None:
-        result = ops.save(args.save_slot)
+        saved = ops.save(args.save_slot)
+        if result and result.missing_count:
+            return Result(f"{result.message}. {saved.message}", details=result.details,
+                          missing_count=result.missing_count)
+        result = saved
     return result

@@ -22,6 +22,15 @@ Each layout can override the panel transition; choose **Use panel selection**
 to clear the override. Explicit CLI transitions and **Restore instantly**
 take precedence.
 
+If you delete a shortcut, Positioner skips it and restores the remaining
+icons without requiring recovery. The saved layout stays intact, so an icon
+that returns with the same identity can be restored again. If none of the
+saved icons exist, the restore leaves your desktop and Undo point unchanged.
+Select the status to see which icons were missing. To receive one tray
+notification per affected restore, enable **Settings → Notifications →
+Notify when saved icons are missing** (off by default). Failed moves still
+trigger recovery, regardless of this preference.
+
 The quick panel opens at the bottom right of the primary display. Drag its
 title bar to move it. The minus button hides it to the tray. Click the tray
 icon or choose **Show control panel** to bring it back. If a display change
@@ -207,8 +216,9 @@ Positioner.exe --save-slot 0 --exit
 Positioner.exe --restore-slot 0 --restore-transition smooth --exit
 ```
 
-For headless actions, exit codes are 0 for success, 1 for failure and 2 for
-partial restoration. The application logs to `logs\runtime.log`.
+For headless actions, exit codes are 0 for success (including skipped missing
+icons), 1 for failure and 2 for partial restoration. The application logs to
+`logs\runtime.log`.
 
 `uv run --locked --group build python setup.py build` creates the standalone
 application in `build\exe`. The freeze step uses relative Python source

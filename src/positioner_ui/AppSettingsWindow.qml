@@ -36,7 +36,7 @@ ChildWindowBase {
         contentWidth: availableWidth
         ColumnLayout {
             width: parent.width
-            spacing: window.customPoint ? 3 : 8
+            spacing: window.customPoint ? 3 : 4
             Caption { text: "Startup"; overline: true }
             Card {
                 Layout.fillWidth: true
@@ -205,6 +205,21 @@ ChildWindowBase {
                             ? "Uses the transition selected in the quick panel."
                             : "The original layout is protected until icons are shown."
                     }
+                }
+            }
+            Caption { text: "Notifications"; overline: true }
+            Card {
+                Layout.fillWidth: true
+                enabled: !window.info.busy
+                implicitHeight: missingIcons.implicitHeight + 18
+                Option {
+                    id: missingIcons
+                    objectName: "notify_missing_icons"
+                    anchors.fill: parent
+                    anchors.margins: 9
+                    text: "Notify when saved icons are missing"
+                    value: window.settings.notify_missing_icons
+                    onClicked: window.update({notify_missing_icons: !value})
                 }
             }
         }

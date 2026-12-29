@@ -34,6 +34,7 @@ DEFAULTS: AppSettings = {
     "placement": "exact",
     "monitor": "",
     "restore_flags": True,
+    "notify_missing_icons": False,
     "hide_mode": "instant",
     "gather": "primary",
     "gather_x": 0,

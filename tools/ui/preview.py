@@ -30,7 +30,7 @@ SCENARIOS = (
     "default", "empty-snapshots", "all-slots-filled", "icons-hidden",
     "locked-snapshot", "long-names", "many-snapshots", "disabled-controls",
     "startup-restore", "custom-gather", "high-dpi", "animation-running", "animation-preparing",
-    "partial-restore", "recovery-required", "monitor-mismatch", "backend-unavailable",
+    "missing-icons", "partial-restore", "recovery-required", "monitor-mismatch", "backend-unavailable",
     "transition-preview", "dense-preview", "compact", "reduced-motion", "minimal-artwork",
     "update-available", "release-notes", "compact-update",
     "experimental-active", "experimental-expanded", "layout-displays", "layout-mismatch", "promo",
@@ -184,9 +184,12 @@ class MockStudio(QAbstractListModel):
         elif scenario == "backend-unavailable":
             self._state.update(error=True, status="Desktop unavailable", monitors=[], flags=[],
                                details=["Explorer is not responding. Check your desktop and refresh."])
+        elif scenario == "missing-icons":
+            self._state.update(status="26 icons restored", undo=True,
+                               details=["Missing: Notes.txt", "Missing: Photo.jpg"])
         elif scenario == "partial-restore":
-            self._state.update(error=True, recovery=True, status="40 of 42 icons restored",
-                               details=["Missing: Notes.txt", "Missing: Photo.jpg", "3 new icons untouched"])
+            self._state.update(error=True, recovery=True, status="40/41 icons restored - recovery retained",
+                               details=["Missing: Notes.txt", "Not at target: Photo.jpg", "3 new icons untouched"])
 
     def _set_displays(self, layout, monitors):
         saved = {}

@@ -11,7 +11,7 @@ App {
     Component.onCompleted: {
         if (["transition-preview", "dense-preview"].includes(scenario)) studioPage = 1
         if (scenario === "monitor-mismatch") studioPage = 2
-        if (["partial-restore", "recovery-required", "locked-snapshot", "backend-unavailable"].includes(scenario))
+        if (["missing-icons", "partial-restore", "recovery-required", "locked-snapshot", "backend-unavailable"].includes(scenario))
             studioPage = 3
     }
 }

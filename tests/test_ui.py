@@ -18,7 +18,7 @@ from PySide6.QtWidgets import QMenu
 from tools.ui import preview
 from tools.ui.__main__ import arguments
 from src.data_manager import DataManager
-from src.operations import Operations
+from src.operations import Operations, Result
 from src.positioner import tray_menu
 from src.qml_connections.panel import position_panel
 from src.qml_connections.studio import Studio
@@ -197,10 +197,26 @@ class PreviewTests(unittest.TestCase):
                 click(main, "confirmLayout")
                 wait()
                 self.assertEqual(model.state["layouts"][0]["count"], 1)
+                messages = []
+                model.feedback.connect(messages.append)
+                restore = {"id": model.state["layouts"][0]["id"]}
+                with patch.object(desktop, "icons", return_value={}):
+                    model.run("restore", restore)
+                    wait()
+                    self.assertFalse(messages)
+                    self.assertFalse(model.state["recovery"])
+                    self.assertIn("Missing: This PC", model.state["details"])
+                    click(main, "openSettings")
+                    settings = main.findChild(QQuickWindow, "app-settings")
+                    click(settings, "notify_missing_icons")
+                    wait()
+                    self.assertTrue(DataManager(Path(directory)).settings["notify_missing_icons"])
+                    model.run("restore", restore)
+                    wait()
+                    self.assertEqual(len(messages), 1)
+                    self.assertIn("1 saved icon was not found", messages[0])
                 model.run("settings", {"hide_mode": "gather", "gather": "custom"})
                 wait()
-                main.setProperty("showAppSettingWindow", True)
-                settings = main.findChild(QObject, "app-settings")
                 for field, value in (("gatherX", "-320"), ("gatherY", "150")):
                     coordinate = settings.findChild(QQuickItem, field)
                     coordinate.setProperty("text", value)
@@ -221,6 +237,25 @@ class PreviewTests(unittest.TestCase):
             finally:
                 model.shutdown()
                 del engine
+
+    def test_missing_startup_icons_respect_minimized_and_notification_preferences(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = DataManager(Path(directory))
+            initial = Result("No icons to restore", missing_count=2)
+            for enabled in (False, True):
+                store.update({"notify_missing_icons": enabled})
+                model = Studio(Operations(store, Mock()), True, initial)
+                try:
+                    messages = []
+                    model.feedback.connect(messages.append)
+                    model.notify_result(initial)
+                    self.assertFalse(model.showMainWindow)
+                    self.assertFalse(model.state["error"])
+                    self.assertEqual(len(messages), int(enabled))
+                    model.notify_result(Result("Move failed", partial=True, missing_count=1))
+                    self.assertEqual(messages[-1], "Move failed")
+                finally:
+                    model.shutdown()
 
     def test_buttons_operate_on_mock_models(self):
         loaded_engine = sys.modules.get("rusty_desktop_icons")

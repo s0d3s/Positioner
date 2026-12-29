@@ -216,6 +216,38 @@ class OperationTests(unittest.TestCase):
         self.assertFalse(self.ops.recover().partial)
         self.assertEqual(self.desktop.icons(), original)
 
+    def test_gather_recovery_restores_flags_even_when_saved_icons_were_removed(self):
+        flags = self.desktop.flags()
+        self.ops.toggle({"hide_mode": "gather"})
+        self.desktop.data.clear()
+        self.reload()
+        with patch.object(self.ops.stop, "wait", return_value=False):
+            result = self.ops.recover()
+        self.assertFalse(result.partial)
+        self.assertEqual(result.missing_count, 2)
+        self.assertEqual(self.desktop.flags(), flags)
+        self.reload()
+        self.assertIsNone(self.store.recovery)
+
+    def test_deletion_during_gather_does_not_prevent_hiding_or_showing(self):
+        original = self.desktop.icons()
+        move = self.desktop.move
+
+        def gather(targets, preset, progress, stop):
+            del self.desktop.data[FILE]
+            move({VIRTUAL: targets[VIRTUAL]}, preset, progress, stop)
+            return {FILE}
+
+        with patch.object(self.desktop, "move", side_effect=gather):
+            self.assertFalse(self.ops.toggle({"hide_mode": "gather"}).partial)
+        self.assertTrue(self.desktop.flags() & HIDDEN)
+        with patch.object(self.ops.stop, "wait", return_value=False):
+            result = self.ops.toggle()
+        self.assertFalse(result.partial)
+        self.assertEqual(result.missing_count, 1)
+        self.assertEqual(self.desktop.data[VIRTUAL], original[VIRTUAL])
+        self.assertIsNone(self.store.recovery)
+
     def test_failed_restore_keeps_original_and_can_be_archived(self):
         self.ops.save(0)
         self.desktop.data[FILE]["y"] = 750
@@ -235,10 +267,12 @@ class OperationTests(unittest.TestCase):
     def test_shell_acknowledgment_without_correct_coordinates_is_partial(self):
         self.ops.save(0)
         self.desktop.data[FILE]["x"] = 250
+        del self.desktop.data[VIRTUAL]
         with patch.object(self.desktop, "move", return_value=set()), patch("src.operations.time.sleep"):
             result = self.ops.restore(self.store.slot_id(0))
         self.assertTrue(result.partial)
-        self.assertIn("Not at target", result.details[0])
+        self.assertEqual(result.missing_count, 1)
+        self.assertTrue(any("Not at target" in detail for detail in result.details))
         self.reload()
         self.assertIsNotNone(self.store.recovery)
 
@@ -275,7 +309,9 @@ class OperationTests(unittest.TestCase):
         self.assertFalse(self.ops.restore(key).partial)
         removed = self.desktop.data.pop(VIRTUAL)
         result = self.ops.restore(key)
-        self.assertTrue(result.partial)
+        self.assertFalse(result.partial)
+        self.assertEqual(result.missing_count, 1)
+        self.assertIn("Missing: This PC", result.details)
         self.assertNotIn("recovery retained", result.message)
         self.reload()
         self.assertIsNone(self.store.recovery)
@@ -283,6 +319,42 @@ class OperationTests(unittest.TestCase):
         self.ops.save(1)
         self.ops.undo()
         self.assertEqual(self.desktop.data[FILE]["x"], 350)
+
+    def test_deleted_icon_does_not_block_restore_undo_or_reuse_of_snapshot(self):
+        self.ops.save(0)
+        key = self.store.slot_id(0)
+        removed = self.desktop.data.pop(VIRTUAL)
+        self.desktop.data[FILE]["x"] = 600
+        self.desktop.data["new"] = dict(removed, x=400)
+        result = self.ops.restore(key)
+        self.assertFalse(result.partial)
+        self.assertEqual(result.missing_count, 1)
+        self.assertEqual(self.desktop.data[FILE]["x"], 220)
+        self.assertEqual(self.desktop.data["new"]["x"], 400)
+        self.assertTrue(view_state(self.ops)["slots"][0]["active"])
+        self.reload()
+        self.assertIsNone(self.store.recovery)
+        self.ops.save(1)
+        del self.desktop.data["new"]
+        self.assertFalse(self.ops.undo().partial)
+        self.assertEqual(self.desktop.data[FILE]["x"], 600)
+        self.desktop.data[VIRTUAL] = dict(removed, x=0)
+        self.assertEqual(self.ops.restore(key).missing_count, 0)
+        self.assertEqual(self.desktop.data[VIRTUAL], removed)
+
+    def test_icon_removed_during_move_is_skipped_after_verification(self):
+        self.ops.save(0)
+        self.desktop.data[FILE]["x"] = 600
+
+        def remove(*args):
+            del self.desktop.data[FILE]
+            return {FILE}
+
+        with patch.object(self.desktop, "move", side_effect=remove), patch("src.operations.time.sleep"):
+            result = self.ops.restore(self.store.slot_id(0))
+        self.assertEqual(result.missing_count, 1)
+        self.assertFalse(result.partial)
+        self.assertIsNone(self.store.recovery)
 
     def test_active_status_uses_placement_and_managed_flag_changes(self):
         self.ops.save(0)
@@ -527,10 +599,35 @@ class OperationTests(unittest.TestCase):
         del self.desktop.data[FILE]
         with patch.object(self.ops.stop, "wait", return_value=False) as wait:
             result = execute(self.ops, arguments(["--startup", "-r", "0"]))
-        self.assertTrue(result.partial)
+        self.assertFalse(result.partial)
+        self.assertEqual(result.missing_count, 1)
         self.assertGreater(wait.call_count, 1)
         self.assertLessEqual(sum(call.args[0] for call in wait.call_args_list), 5)
         self.assertIsNone(self.store.recovery)
+
+    def test_all_missing_skips_cli_restore_including_flag_changes(self):
+        self.ops.save(0)
+        self.desktop.data.clear()
+        self.desktop.bits = AUTO
+        with patch.object(self.ops.stop, "wait", return_value=False):
+            result = execute(self.ops, arguments(["--startup", "-r", "0", "--exit"]))
+        self.assertFalse(result.partial)
+        self.assertEqual(result.missing_count, 2)
+        self.assertFalse(view_state(self.ops)["slots"][0]["active"])
+        self.assertEqual(self.desktop.flags(), AUTO)
+        self.assertFalse(self.desktop.moves)
+        self.assertIsNone(self.store.undo)
+        self.assertIsNone(self.store.recovery)
+
+    def test_missing_icon_allows_follow_up_cli_save_and_keeps_restore_details(self):
+        self.ops.save(0)
+        del self.desktop.data[VIRTUAL]
+        result = execute(self.ops, arguments(["-r", "0", "-s", "1"]))
+        self.assertFalse(result.partial)
+        self.assertEqual(result.missing_count, 1)
+        self.assertIn("Missing: This PC", result.details)
+        self.assertIn(VIRTUAL, self.store.layout(self.store.slot_id(0))["icons_snapshot"])
+        self.assertNotIn(VIRTUAL, self.store.layout(self.store.slot_id(1))["icons_snapshot"])
 
     def test_startup_command_and_opt_in_reconnect(self):
         self.ops.save(0)

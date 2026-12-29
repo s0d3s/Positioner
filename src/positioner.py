@@ -87,6 +87,8 @@ def run_gui(ops: Operations, minimized: bool, initial: Optional[Result]) -> int:
         tray.activated.connect(activate)
         studio.feedback.connect(lambda text: tray.showMessage("Positioner", text))
         tray.show()
+        if initial:
+            studio.notify_result(initial)
         refresh = QTimer(singleShot=True, interval=250)
         refresh.timeout.connect(lambda: studio.run("refresh", {}))
         app.applicationStateChanged.connect(

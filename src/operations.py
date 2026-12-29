@@ -5,6 +5,8 @@ from dataclasses import dataclass, field
 from threading import Event
 from typing import Callable, Optional
 
+from loguru import logger
+
 from .data_manager import DataManager, snapshot
 from .desktop import AUTO, FLAGS, HIDDEN, LABELS, SNAP, Desktop, DesktopError, IconViewNotReady, MovementStopped
 from .domain import AppSettings, IconData, MonitorData, Positions, Snapshot, TransitionPreset
@@ -27,6 +29,10 @@ class RestorePlan:
     flags_changed: bool
 
     @property
+    def available(self) -> int:
+        return len(self.expected) - len(self.missing)
+
+    @property
     def changes(self) -> bool:
         return bool(self.targets) or self.flags_changed
 
@@ -36,6 +42,7 @@ class Result:
     message: str
     partial: bool = False
     details: list = field(default_factory=list)
+    missing_count: int = 0
 
 
 class Operations:
@@ -116,8 +123,12 @@ class Operations:
                 self._apply(GATHER_FLAGS, LABELS)
                 missing = self._move(targets, preset)
                 if missing:
-                    return Result("Some icons could not be gathered. Recover the desktop.", True,
-                                  [self.icons[k]["display_name"] for k in sorted(missing)])
+                    self.icons = self.desktop.icons()
+                    actual = positions(self.icons)
+                    failed = [k for k, p in targets.items() if k in actual and actual[k] != p]
+                    if failed:
+                        return Result("Some icons could not be gathered. Recover the desktop.", True,
+                                      [self.icons[k]["display_name"] for k in failed])
                 self._apply(HIDDEN, HIDDEN)
             finally:
                 if not self.desktop.flags() & HIDDEN:
@@ -179,7 +190,7 @@ class Operations:
                 if attempt == len(delays) or not (startup or isinstance(exc, IconViewNotReady)):
                     raise
                 continue
-            if startup and (not self.monitors or (saved and not self.icons)):
+            if startup and not self.monitors:
                 continue
             if saved.keys() <= self.icons.keys() or attempt == len(delays):
                 return before
@@ -208,7 +219,7 @@ class Operations:
         except PlacementError:
             # A disconnected monitor or unavailable grid cannot be a match.
             return False
-        return bool(request.expected) and not request.changes and not request.missing
+        return request.available > 0 and not request.changes
 
     def _restore(self, row: Snapshot, transition: Optional[str], action: str, *, startup: bool = False) -> Result:
         preset_id = transition or self.store.settings["preset"]
@@ -222,19 +233,17 @@ class Operations:
             before = self.capture("Before restore")
         original_flags = self.flags
         request = self.restore_plan(row, action)
-        expected, targets, missing = request.expected, request.targets, request.missing
-        if expected and len(missing) == len(expected):
-            return Result("No saved icons were found", True, sorted(missing))
-        if action != "recover" and not request.changes:
-            return self._result(row, before, request, set())
+        expected, targets = request.expected, request.targets
         if action != "recover":
+            if not request.changes or (expected and not request.available):
+                return self._result(row, before, request, set())
             self.store.begin(action, before)
         mask, desired = request.mask, request.desired
         temporary = (AUTO | SNAP | HIDDEN) if targets else 0
         try:
             if temporary & original_flags:
                 self._apply(temporary, 0)
-            missing.update(self._move(targets, preset))
+            self._move(targets, preset)
         except (ValueError, OSError, RuntimeError, TypeError, OverflowError):
             if temporary:
                 self._apply(temporary, original_flags)
@@ -254,18 +263,22 @@ class Operations:
                     raise
                 continue
             actual = positions(self.icons)
-            different = {k for k, p in expected.items() if k not in missing and actual.get(k) != p}
-            if not different:
+            # Explorer's final listing distinguishes deleted icons from rejected moves.
+            missing = expected.keys() - actual.keys()
+            different = {k for k, p in expected.items() if k in actual and actual[k] != p}
+            if not different and missing <= request.missing:
                 break
+        request.missing = missing
         self.flags = self.desktop.flags()
         if (self.flags ^ desired) & (mask | temporary):
             raise DesktopError("Desktop settings changed during restoration")
-        if not missing and not different:
-            self.store.finish(keep_undo=action != "recover")
+        if not different:
+            changed = request.flags_changed or bool(targets.keys() - missing)
+            self.store.finish(keep_undo=action != "recover" and changed)
         return self._result(row, before, request, different)
 
     def _result(self, row: Snapshot, before: Snapshot, request: RestorePlan, different: set[str]) -> Result:
-        expected, missing, extra = request.expected, request.missing, request.extra
+        missing, extra = request.missing, request.extra
         details = []
         for keys, label in ((missing, "Missing"), (different, "Not at target"), (extra, "New, not targeted")):
             for key in sorted(keys):
@@ -273,12 +286,19 @@ class Operations:
                 details.append(f"{label}: {item.get('display_name', key)}")
         if self.flags & AUTO:
             details.append("Windows Auto Arrange can reposition icons.")
-        partial = bool(missing or different)
-        count = len(expected.keys() - (missing | different))
-        message = f"{count}/{len(expected)} icons restored"
+        partial = bool(different)
+        available = request.available
+        count = available - len(different)
+        message = f"{count}/{available} icons restored"
+        if missing:
+            logger.info("Saved icons skipped because they were missing: {}", len(missing))
+            if not available:
+                message = "No icons to restore"
+            elif not partial:
+                message = "1 icon restored" if count == 1 else f"{count} icons restored"
         if partial and self.store.recovery:
             message += " - recovery retained"
-        return Result(message, partial, details)
+        return Result(message, partial, details, missing_count=len(missing))
 
     def automatic(self, key: str, enabled: bool) -> None:
         selected = self.store.layout(key)

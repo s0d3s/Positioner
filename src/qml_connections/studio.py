@@ -171,6 +171,13 @@ class Studio(QObject):
         self._state.update(status=stage, progress=progress, canStop=stage != "Verifying" and progress < 1)
         self.changed.emit()
 
+    def notify_result(self, result: Result) -> None:
+        if result.partial:
+            self.feedback.emit(result.message)
+        elif result.missing_count and self._state["settings"]["notify_missing_icons"]:
+            missing = "1 saved icon was" if result.missing_count == 1 else f"{result.missing_count} saved icons were"
+            self.feedback.emit(f"{result.message}. {missing} not found.")
+
     @Slot(object, object, object)
     def _complete(self, state, result, action):
         if state is not None:
@@ -178,8 +185,7 @@ class Studio(QObject):
         self._state.update(busy=False, canStop=False)
         if result is not None:
             self._state.update(status=result.message, error=result.partial, details=result.details)
-            if result.partial:
-                self.feedback.emit(result.message)
+            self.notify_result(result)
         self.changed.emit()
         if action not in (None, "export", "exportPreset"):
             self._preview["revision"] += 1

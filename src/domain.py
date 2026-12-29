@@ -102,6 +102,7 @@ class AppSettings(TypedDict):
     placement: str
     monitor: str
     restore_flags: bool
+    notify_missing_icons: bool
     hide_mode: str
     gather: str
     gather_x: int
