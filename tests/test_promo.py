@@ -86,7 +86,7 @@ class PromoTests(unittest.TestCase):
         base = "https://github.com/s0d3s/Positioner/releases"
         html = (f'<a id="installer" href="{base}/latest">Installer</a>'
                 f'<a id="portable" href="{base}/latest">ZIP</a>')
-        release = dict(tag_name="v1.2", assets=[
+        release = dict(tag_name="v1.2", published_at="2026-01-01T00:00:00Z", assets=[
             dict(name="positioner_installer_x64.exe", state="uploaded"),
             dict(name="positioner_installer_x64.zip", state="open"),
         ])
@@ -98,10 +98,15 @@ class PromoTests(unittest.TestCase):
 
     def test_release_page_and_search_metadata_agree(self):
         template = Path("website/index.html").read_text(encoding="utf-8")
-        release = dict(tag_name="v1.2", assets=[dict(name="positioner_installer_x64.zip", state="uploaded")])
+        release = dict(tag_name="v1.2", published_at="2026-01-01T00:00:00Z",
+                       assets=[dict(name="positioner_installer_x64.zip", state="uploaded")])
         html = release_links(template, release)
         app = json.loads(html.split('<script type="application/ld+json">')[1].split("</script>")[0])
         self.assertEqual(app["softwareVersion"], release["tag_name"])
+        self.assertEqual(app["datePublished"], "2026-01-01T00:00:00+00:00")
         self.assertIn(f'href="{app["downloadUrl"]}">v1.2', html)
         self.assertIn('download/v1.2/positioner_installer_x64.zip">Portable ZIP', html)
         self.assertIn('releases/latest">Find installer', html)
+        for invalid in (dict(draft=True), dict(prerelease=True), dict(published_at="invalid")):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                release_links(template, dict(release, **invalid))

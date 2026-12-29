@@ -4,6 +4,7 @@ import os
 import re
 import shutil
 import sys
+from datetime import datetime
 from pathlib import Path
 
 from src.transitions import PRESETS
@@ -28,8 +29,13 @@ def cards(palette, version):
 
 def release_links(html: str, release: dict) -> str:
     tag = release["tag_name"]
-    if not re.fullmatch(r"[a-zA-Z0-9.+_-]{1,32}", tag):
+    if tag in (".", "..") or not re.fullmatch(r"[a-zA-Z0-9.+_-]{1,32}", tag):
         raise ValueError(f"Invalid release tag: {tag}")
+    if release.get("draft") or release.get("prerelease"):
+        raise ValueError("Expected a published stable release")
+    published = datetime.fromisoformat(release["published_at"].replace("Z", "+00:00"))
+    if published.tzinfo is None:
+        raise ValueError("Release publication date must include a timezone")
     repo = "https://github.com/s0d3s/Positioner/releases"
     assets = {asset["name"] for asset in release["assets"] if asset["state"] == "uploaded"}
     for element, extension, label in (("installer", "exe", "Get installer"), ("portable", "zip", "Portable ZIP")):
@@ -38,7 +44,8 @@ def release_links(html: str, release: dict) -> str:
             html = re.sub(f'id="{element}" href="{repo}/latest">[^<]+',
                           f'id="{element}" href="{repo}/download/{tag}/{name}">{label} ↓', html)
     html = html.replace(f'"downloadUrl": "{repo}/latest"',
-                        f'"softwareVersion": "{tag}",\n    "downloadUrl": "{repo}/tag/{tag}"')
+                        f'"softwareVersion": "{tag}",\n    "datePublished": "{published.isoformat()}",\n'
+                        f'    "downloadUrl": "{repo}/tag/{tag}"')
     return html.replace(f'{repo}/latest">Latest release', f'{repo}/tag/{tag}">{tag}')
 
 

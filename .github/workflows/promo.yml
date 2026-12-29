@@ -81,9 +81,9 @@ jobs:
           } else {
             uv run --locked python -m tools.promo $env:TARGET --warp
           }
-      - name: Check cold and warm playback on slow connections
+      - name: Check release refresh and playback on slow connections
         if: env.TARGET == 'all' || env.TARGET == 'website'
-        run: uv run --locked --group promo-test python tests\promo_network.py -v
+        run: uv run --locked --group promo-test python -m tests.promo_network -v
       - name: Resolve latest published downloads
         if: env.PUBLISH == 'true'
         env:

@@ -110,10 +110,11 @@ and reduced motion disable speculative loading and autoplay.
 After building the site, run the same Edge checks as the Pages workflow:
 
 ```powershell
-uv run --locked --group promo-test python tests\promo_network.py -v
+uv run --locked --group promo-test python -m tests.promo_network -v
 ```
 
-This optional Playwright group uses installed Microsoft Edge. Tests serve
+This optional Playwright group uses installed Microsoft Edge. Tests mock
+GitHub release responses, exercise download updates and cache expiry, and serve
 the built site on a temporary loopback port and throttle Chromium to 1, 3,
 5 and 10 Mbps (100–250 ms latency), with the HTTP cache disabled. They
 measure starts, stalls after playback begins, duration and replay requests,
@@ -192,11 +193,15 @@ Run a full build before publication; partial builds aren't a release package.
 3. Merge to `master`, or dispatch `all` from `master` with publishing enabled.
    Stable release events also deploy and use the release tag on the cover.
    Prereleases and partial manual runs only produce review artifacts.
-4. The workflow resolves the visible tag, software metadata and available
-   installer and portable filenames from GitHub's latest non-prerelease.
-   Missing assets link to the release page
+4. At publication the workflow embeds GitHub's latest stable tag, publication
+   date and download links in the HTML. Missing assets link to the release page
    instead. For a local equivalent pass `--release-json <file>` to `site`
-   with a GitHub REST latest-release response.
+   with a GitHub REST latest-release response, including `published_at`.
+   The page works without JavaScript. With JavaScript, it immediately uses
+   newer cached downloads and checks GitHub's public latest-release API after
+   load unless a successful check is less than 15 minutes old. Newer releases
+   and changed assets for the same release update in place. A failed or
+   timed-out check (five seconds) leaves the displayed links intact.
 5. Check the published demo, README images and guide links before announcing
    the release. Submit `https://s0d3s.github.io/Positioner/sitemap.xml` to
    search tools after verifying ownership. Keep [the sitemap](../website/sitemap.xml)

@@ -8,6 +8,15 @@ from pathlib import Path
 from PySide6.QtGui import QImage
 from playwright.sync_api import sync_playwright
 
+from tools.promo.__main__ import release_links
+
+
+LATEST = "https://api.github.com/repos/s0d3s/Positioner/releases/latest"
+RELEASES = "https://github.com/s0d3s/Positioner/releases"
+INSTALLER = dict(name="positioner_installer_x64.exe", state="uploaded")
+PORTABLE = dict(name="positioner_installer_x64.zip", state="uploaded")
+BUILT = dict(tag_name="v1.9", published_at="2026-01-01T00:00:00Z", assets=[INSTALLER])
+
 
 class Site(SimpleHTTPRequestHandler):
     def __init__(self, *args):
@@ -35,6 +44,7 @@ class NetworkTests(unittest.TestCase):
     def page(self, mbps, latency, **options):
         page = self.browser.new_page(**options)
         self.addCleanup(page.close)
+        page.route(LATEST, lambda route: route.fulfill(json=BUILT))
         page.set_default_timeout(20000)
         session = page.context.new_cdp_session(page)
         session.send("Network.enable")
@@ -77,6 +87,90 @@ class NetworkTests(unittest.TestCase):
             }
         """)
         return page
+
+    def release_page(self, handler, **options):
+        page = self.browser.new_page(reduced_motion="reduce", **options)
+        self.addCleanup(page.close)
+        template = Path("website/index.html").read_text(encoding="utf-8")
+        page.route(self.url, lambda route: route.fulfill(
+            content_type="text/html; charset=utf-8", body=release_links(template, BUILT)))
+        page.route(LATEST, handler)
+        return page
+
+    def test_release_refresh_cache_and_late_assets(self):
+        requests = []
+        latest = dict(tag_name="v1.10", published_at="2026-02-01T00:00:00Z",
+                      assets=[dict(INSTALLER, state="open"), PORTABLE])
+
+        def respond(route):
+            requests.append(route.request.url)
+            route.fulfill(json=latest)
+
+        page = self.release_page(respond, viewport={"width": 320, "height": 568})
+        page.goto(self.url)
+        page.wait_for_function("document.querySelector('#release').textContent.includes('v1.10')")
+        self.assertEqual(page.locator("#installer").get_attribute("href"), f"{RELEASES}/latest")
+        self.assertEqual(page.locator("#portable").get_attribute("href"),
+                         f"{RELEASES}/download/v1.10/{PORTABLE['name']}")
+        self.assertEqual(page.locator("#release").get_attribute("href"), f"{RELEASES}/tag/v1.10")
+        self.assertTrue(page.evaluate("document.body.scrollWidth <= innerWidth"))
+
+        page.reload()
+        self.assertIn("v1.10", page.locator("#release").inner_text())
+        self.assertEqual(requests, [LATEST])
+        latest["assets"] = [INSTALLER, PORTABLE]
+        page.clock.fast_forward(15*60*1000)
+        page.reload()
+        page.wait_for_function("document.querySelector('#installer').href.includes('/download/v1.10/')")
+        self.assertEqual(requests, [LATEST, LATEST])
+
+    def test_new_build_beats_cached_and_remote_older_release(self):
+        older = dict(BUILT, tag_name="v1.8", published_at="2025-12-01T00:00:00Z")
+        page = self.release_page(lambda route: route.fulfill(json=older))
+        page.route(self.url, lambda route: route.fulfill(content_type="text/html; charset=utf-8",
+                                                        body=Path("website/index.html").read_bytes()), times=1)
+        page.goto(self.url)
+        page.wait_for_function("document.querySelector('#release').textContent.includes('v1.8')")
+        with page.expect_response(LATEST) as response:
+            page.reload()
+        response.value.finished()
+        self.assertIn("v1.9", page.locator("#release").inner_text())
+        self.assertIn("/download/v1.9/", page.locator("#installer").get_attribute("href"))
+
+    def test_release_failure_keeps_build_downloads(self):
+        pending = []
+        for failure, handler in (
+            ("offline", lambda route: route.abort("internetdisconnected")),
+            ("rate limit", lambda route: route.fulfill(status=403)),
+            ("invalid", lambda route: route.fulfill(json=dict(BUILT, tag_name="../bad"))),
+            ("prerelease", lambda route: route.fulfill(json=dict(BUILT, prerelease=True))),
+            ("timeout", pending.append),
+        ):
+            with self.subTest(failure=failure):
+                page = self.release_page(handler)
+                with page.expect_console_message(lambda msg: "Release check failed" in msg.text, timeout=8000):
+                    page.goto(self.url)
+                if pending:
+                    pending.pop().abort()
+                self.assertIn("v1.9", page.locator("#release").inner_text())
+                self.assertIn("/download/v1.9/", page.locator("#installer").get_attribute("href"))
+                page.close()
+
+    def test_release_without_storage_or_javascript(self):
+        def respond(route):
+            route.fulfill(json=dict(BUILT, assets=[INSTALLER, PORTABLE]))
+
+        page = self.release_page(respond, java_script_enabled=False)
+        page.goto(self.url)
+        self.assertIn("/download/v1.9/", page.locator("#installer").get_attribute("href"))
+        self.assertEqual(page.locator("#portable").get_attribute("href"), f"{RELEASES}/latest")
+
+        page = self.release_page(respond)
+        page.add_init_script("""Object.defineProperty(window, "localStorage", {
+            get() { throw new DOMException("Storage disabled", "SecurityError"); }
+        })""")
+        page.goto(self.url)
+        page.wait_for_function("document.querySelector('#portable').href.includes('/download/v1.9/')")
 
     def check_playback(self, timing):
         self.assertTrue(timing["buffered"])

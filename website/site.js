@@ -1,6 +1,78 @@
 "use strict";
 
 const $ = id => document.getElementById(id);
+
+function setupDownloads() {
+  const repo = "https://github.com/s0d3s/Positioner/releases";
+  const key = "positioner:latest-release:v1";
+  const metadata = document.querySelector('script[type="application/ld+json"]');
+  const app = JSON.parse(metadata.textContent);
+  const downloads = [
+    ["installer", "positioner_installer_x64.exe", "Get installer ↓", "Find installer on GitHub ↗"],
+    ["portable", "positioner_installer_x64.zip", "Portable ZIP ↓", "Find portable ZIP ↗"],
+  ];
+
+  function display({tag_name:tag, published_at:date, assets, draft, prerelease}, cached) {
+    const published = Date.parse(date);
+    if (draft || prerelease || typeof tag !== "string" || !/^[a-zA-Z0-9.+_-]{1,32}$/.test(tag) ||
+        tag === "." || tag === ".." || typeof date !== "string" || !Number.isFinite(published) ||
+        !Array.isArray(assets) || !assets.every(a => typeof a?.name === "string" && typeof a.state === "string")) {
+      throw Error("Invalid GitHub release metadata.");
+    }
+    // Release tags need not sort in publication order.
+    const current = Date.parse(app.datePublished);
+    if (published < current || (published === current && tag !== app.softwareVersion)) return false;
+    const uploaded = assets.filter(a => a.state === "uploaded").map(a => a.name);
+    for (const [id, name, direct, fallback] of downloads) {
+      const link = $(id);
+      const url = `${repo}/download/${tag}/${name}`;
+      if (cached && link.href === url) continue;
+      const available = uploaded.includes(name);
+      link.href = available ? url : `${repo}/latest`;
+      link.textContent = available ? direct : fallback;
+    }
+    app.softwareVersion = tag;
+    app.datePublished = date;
+    app.downloadUrl = `${repo}/tag/${tag}`;
+    metadata.textContent = JSON.stringify(app);
+    $("release").href = app.downloadUrl;
+    $("release").textContent = `${tag} & changelog ↗`;
+    return true;
+  }
+
+  try {
+    const cached = JSON.parse(localStorage.getItem(key));
+    if (cached && Number.isFinite(cached.checked) && cached.checked <= Date.now() &&
+        display(cached, true) && Date.now() - cached.checked < 15*60*1000) return;
+  } catch (error) {
+    console.warn("Release cache read failed", error);
+  }
+
+  window.addEventListener("load", async () => {
+    let release;
+    try {
+      const response = await fetch("https://api.github.com/repos/s0d3s/Positioner/releases/latest", {
+        signal:AbortSignal.timeout(5000), priority:"low", credentials:"omit",
+      });
+      if (!response.ok) throw Error(`GitHub returned ${response.status}.`);
+      release = await response.json();
+      if (!display(release, false)) return;
+    } catch (error) {
+      console.warn("Release check failed", error);
+      return;
+    }
+    try {
+      const {tag_name, published_at, assets} = release;
+      localStorage.setItem(key, JSON.stringify({
+        checked:Date.now(), tag_name, published_at, assets:assets.map(({name, state}) => ({name, state})),
+      }));
+    } catch (error) {
+      console.warn("Release cache write failed", error);
+    }
+  }, {once:true});
+}
+setupDownloads();
+
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const {presets, featured, shuffles, layouts, palette, routes, fps} = motion;
 const allowAuto = () => !reduced.matches && !navigator.connection?.saveData;
