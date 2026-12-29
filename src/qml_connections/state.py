@@ -5,8 +5,26 @@ from datetime import datetime
 import version
 from src.data_manager import DEFAULTS
 from src.desktop import FLAGS, HIDDEN
-from src.layouts import normalized, positions, topology
+from src.domain import MonitorData, Positions
+from src.layouts import monitor_at, normalized, positions, topology
 from src.operations import Operations
+
+
+def snapshot_displays(saved: Positions, monitors: list[MonitorData], connected: list[MonitorData]) -> list[dict]:
+    if not monitors:
+        return []
+    current = {m["id"] for m in connected}
+    points: dict[str, list] = {m["id"]: [] for m in monitors}
+    for x, y in saved.values():
+        screen = monitor_at((x, y), monitors)
+        if screen:
+            left, top, right, bottom = screen["bounds"]
+            points[screen["id"]].append([(x - left) / (right - left), (y - top) / (bottom - top)])
+    return [
+        {"bounds": m["bounds"], "primary": m["primary"], "scale": m["scale"], "cell": m["cell"],
+         "missing": bool(current) and m["id"] not in current, "points": points[m["id"]]}
+        for m in monitors
+    ]
 
 
 def view_state(ops: Operations) -> dict:
@@ -20,6 +38,7 @@ def view_state(ops: Operations) -> dict:
         layout = {
             "id": row["snapshot_hash"], "name": row["snapshot_name"],
             "count": len(saved), "monitors": len(monitors),
+            "displays": snapshot_displays(saved, monitors, ops.monitors),
             "date": datetime.fromtimestamp(row["snapshot_date"] / 1000).strftime("%Y-%m-%d %H:%M"),
             "preset": row.get("preset_override") or store.settings["preset"],
             "override": row.get("preset_override", ""),

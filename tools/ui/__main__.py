@@ -44,7 +44,7 @@ def arguments() -> argparse.Namespace:
         args.scale = 2
     if not args.window:
         if args.scenario in ("empty-snapshots", "locked-snapshot", "long-names", "many-snapshots",
-                             "transition-preview", "dense-preview"):
+                             "transition-preview", "dense-preview", "layout-displays", "layout-mismatch"):
             args.window = "snapshots"
         elif args.scenario in ("startup-restore", "custom-gather"):
             args.window = "app-settings"

@@ -10,6 +10,9 @@ RowLayout {
     readonly property var matches: host.info.layouts.filter(l =>
         l.name.toLowerCase().includes(search.text.trim().toLowerCase()))
     readonly property var layoutData: matches.find(l => l.id === host.selectedId) || matches[0] || null
+    readonly property bool expanded: map.expanded
+    readonly property int outside: layoutData && map.monitors.length
+        ? layoutData.count - map.monitors.reduce((sum, m) => sum + m.points.length, 0) : 0
     Connections {
         target: page.host
         function onSelectedIdChanged() {
@@ -20,6 +23,7 @@ RowLayout {
     onVisibleChanged: deleting = ""
     spacing: 16
     Card {
+        visible: !page.expanded
         Layout.preferredWidth: page.host.width < 960 ? 205 : 248
         Layout.fillHeight: true
         EditField {
@@ -128,6 +132,7 @@ RowLayout {
         spacing: page.host.height < 630 ? 5 : 10
         visible: !!page.layoutData
         RowLayout {
+            visible: !page.expanded
             EditField {
                 id: name
                 Layout.fillWidth: true
@@ -143,6 +148,7 @@ RowLayout {
             }
         }
         LayoutPreview {
+            id: map
             Layout.fillWidth: true
             Layout.fillHeight: true
             layoutData: page.layoutData
@@ -150,11 +156,33 @@ RowLayout {
         RowLayout {
             Caption {
                 Layout.fillWidth: true
-                text: page.layoutData ? page.layoutData.count + " icons  ·  " + page.layoutData.monitors
-                      + " displays" : ""
+                text: !page.layoutData ? "" : map.focusedDisplay ? map.focusedDisplay.points.length + " icons"
+                    : page.layoutData.count + " icons" + (page.outside ? " · " + page.outside + " outside displays"
+                    : !map.monitors.length ? " · No display data"
+                    : width > 155 ? " · " + map.monitors.length + (map.monitors.length === 1 ? " display" : " displays") : "")
                 muted: true
             }
+            Choice {
+                objectName: "layoutDisplay"
+                visible: map.monitors.length > 1
+                Layout.preferredWidth: page.width < 700 && !page.expanded ? 123 : 170
+                model: ["All displays"].concat(map.monitors.map((m, i) =>
+                    "Display " + (i + 1) + (m.primary ? " · Primary" : "")))
+                keys: [-1].concat(map.monitors.map((m, i) => i))
+                selection: map.selectedDisplay
+                onChosen: key => {
+                    map.selectedDisplay = key
+                    map.forceActiveFocus()
+                }
+            }
             ActionButton {
+                objectName: "expandLayout"
+                text: page.expanded ? "Exit expanded" : "Expand"
+                hint: page.expanded ? "Exit expanded preview (Esc)" : "Expand preview (F)"
+                onClicked: map.toggleExpanded()
+            }
+            ActionButton {
+                visible: !page.expanded
                 text: page.layoutData?.mismatch ? "Display mismatch  ›" : "Displays  ›"
                 danger: !!page.layoutData?.mismatch
                 quiet: true
@@ -162,6 +190,7 @@ RowLayout {
             }
         }
         RowLayout {
+            visible: !page.expanded
             Caption { text: "Transition"; Layout.fillWidth: true }
             Choice {
                 objectName: "layoutPreset"
@@ -174,6 +203,7 @@ RowLayout {
             }
         }
         RowLayout {
+            visible: !page.expanded
             Caption { text: "Quick slot"; Layout.fillWidth: true }
             Choice {
                 Layout.preferredWidth: 202
@@ -189,6 +219,7 @@ RowLayout {
             }
         }
         Option {
+            visible: !page.expanded
             Layout.fillWidth: true
             objectName: "automaticLayout"
             text: "Use this layout when these displays reconnect"
@@ -197,6 +228,7 @@ RowLayout {
             onClicked: page.host.studio.run("autoLayout", {id: page.layoutData.id, enabled: !value})
         }
         RowLayout {
+            visible: !page.expanded
             spacing: 8
             ActionButton {
                 text: page.deleting ? "Confirm delete" : "Delete"

@@ -6,14 +6,14 @@ import "theme"
 ChildWindowBase {
     id: workspace
     title: "Positioner Studio"
-    heading: previewExpanded ? "/   " + transitions.previewTitle : "/   Studio"
+    heading: previewExpanded ? "/   " + (page === 0 ? layouts.layoutData?.name : transitions.previewTitle) : "/   Studio"
     maximizable: true
     width: 1160
     height: 760
     minimumWidth: 840
     minimumHeight: 558
     property int page: 0
-    readonly property bool previewExpanded: page === 1 && transitions.expanded
+    readonly property bool previewExpanded: page === 0 ? layouts.expanded : page === 1 && transitions.expanded
     footerHeight: previewExpanded ? 0 : Theme.footerHeight
     readonly property var pages: ["Layouts", "Transitions", "Displays", "Recovery"]
     property string selectedId: ""
@@ -142,7 +142,7 @@ ChildWindowBase {
                 }
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                LayoutsPage { host: workspace }
+                LayoutsPage { id: layouts; host: workspace }
                 TransitionsPage { id: transitions; host: workspace }
                 DisplaysPage { host: workspace }
                 RecoveryPage { host: workspace }

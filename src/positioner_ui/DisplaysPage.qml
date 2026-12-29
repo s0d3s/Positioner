@@ -9,48 +9,17 @@ ColumnLayout {
     required property var host
     readonly property var monitors: host.info.monitors
     readonly property var settings: host.settings
-    function bounds(edge) {
-        const values = monitors.map(m => m.bounds[edge])
-        return edge < 2 ? Math.min(...values) : Math.max(...values)
-    }
     spacing: 12
-    Card {
-        id: map
+    DisplayMap {
+        monitors: page.monitors
         Layout.fillWidth: true
         Layout.fillHeight: true
         Layout.minimumHeight: 116
-        color: Theme.window
-        readonly property real leftEdge: page.bounds(0)
-        readonly property real topEdge: page.bounds(1)
-        readonly property real spanX: page.bounds(2) - leftEdge
-        readonly property real spanY: page.bounds(3) - topEdge
-        readonly property real ratio: Math.min((width - 32) / spanX, (height - 24) / spanY)
         Caption {
             visible: !page.monitors.length
             anchors.centerIn: parent
             text: "No connected displays detected"
             muted: true
-        }
-        Repeater {
-            model: page.monitors
-            delegate: Rectangle {
-                id: display
-                required property var modelData
-                required property int index
-                readonly property var bounds: modelData.bounds
-                x: (map.width - map.spanX * map.ratio) / 2 + (bounds[0] - map.leftEdge) * map.ratio + 3
-                y: (map.height - map.spanY * map.ratio) / 2 + (bounds[1] - map.topEdge) * map.ratio + 3
-                width: (bounds[2] - bounds[0]) * map.ratio - 6
-                height: (bounds[3] - bounds[1]) * map.ratio - 6
-                radius: 6
-                color: modelData.primary ? "#10384d" : Theme.surface
-                border.color: modelData.primary ? Theme.accent : Theme.frame
-                Caption {
-                    anchors.centerIn: parent
-                    heading: true
-                    text: (display.index + 1) + (display.modelData.primary && display.width > 128 ? "  ·  Primary" : "")
-                }
-            }
         }
     }
     ListView {

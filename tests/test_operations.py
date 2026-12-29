@@ -364,6 +364,21 @@ class OperationTests(unittest.TestCase):
         primary = plan(row, self.desktop.icons(), self.desktop.monitors(), {"placement": "primary"})
         self.assertTrue(all(0 <= x < 1280 and 0 <= y < 760 for x, y in primary.values()))
 
+    def test_layout_map_uses_saved_bounds_after_display_changes(self):
+        self.desktop.data["boundary"] = dict(self.desktop.data[FILE], x=0, y=0)
+        self.ops.save()
+        self.desktop.displays = [dict(RIGHT, bounds=[0, 0, 1920, 1080])]
+        self.ops.refresh()
+        layout = view_state(self.ops)["layouts"][0]
+        left, right = layout["displays"]
+        self.assertTrue(layout["mismatch"])
+        self.assertTrue(left["missing"])
+        self.assertEqual(left["bounds"], LEFT["bounds"])
+        self.assertEqual(left["points"], [[20 / 800, 20 / 600]])
+        self.assertFalse(right["missing"])
+        self.assertEqual(right["bounds"], RIGHT["bounds"])
+        self.assertEqual(right["points"], [[220 / 1280, 120 / 800], [0, 0]])
+
     def test_preview_missing_icon_does_not_write_desktop(self):
         self.ops.save(0)
         del self.desktop.data[VIRTUAL]

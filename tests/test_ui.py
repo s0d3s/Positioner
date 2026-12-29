@@ -386,14 +386,49 @@ class PreviewTests(unittest.TestCase):
         self.assertLess(selector.x() + selector.width(), button.x())
         self.assertTrue(label.property("truncated"))
 
-    def test_layout_grid_centers_on_unmodified_icon_positions_after_resize(self):
+    def test_layout_map_preserves_staggered_displays_and_focus_is_preview_only(self):
+        ui = preview.Preview("layout-mismatch", ("snapshots",))
+        ui.load()
+        window = ui.windows["snapshots"]
+        model = ui.windows["main"].property("appSettings")
+        settings = dict(model.state["settings"])
+        panel = window.findChild(QQuickItem, "layoutPreview")
+        window.requestActivate()
+        for width, height in ((1160, 760), (840, 558)):
+            window.resize(width, height)
+            QTest.qWait(100)
+            displays = {item.objectName(): item for item in panel.childItems()}
+            primary, other = displays["savedDisplay0"], displays["savedDisplay1"]
+            self.assertTrue(other.property("missing"))
+            self.assertAlmostEqual(primary.width() / primary.height(), 1920 / 1080)
+            self.assertAlmostEqual(other.x() - primary.x(), primary.width())
+            self.assertAlmostEqual(primary.y() - other.y(), primary.height() * 600 / 1080)
+            self.assertGreaterEqual(other.y(), 0)
+            self.assertLessEqual(primary.y() + primary.height(), panel.height())
+
+        original = other.width()
+        click(window, "savedDisplay1")
+        QTest.qWait(self.app.styleHints().mouseDoubleClickInterval() + 100)
+        self.assertEqual(panel.property("selectedDisplay"), 1)
+        self.assertFalse(primary.isVisible())
+        self.assertGreater(other.width(), original)
+        click(window, "expandLayout")
+        self.assertTrue(window.property("previewExpanded"))
+        QTest.keyClick(window, Qt.Key_Escape)
+        self.assertFalse(window.property("previewExpanded"))
+        self.assertEqual(panel.property("selectedDisplay"), 1)
+        QTest.keyClick(window, Qt.Key_Escape)
+        self.assertTrue(primary.isVisible())
+        self.assertEqual(model.state["settings"], settings)
+
+    def test_legacy_layout_grid_centers_on_unmodified_icon_positions_after_resize(self):
         ui = preview.Preview("default", ("snapshots",))
         ui.load()
         window = ui.windows["snapshots"]
         panel = window.findChild(QQuickItem, "layoutPreview")
         model = ui.windows["main"].property("appSettings")
         points = [[0, 0], [0.317, 0.463], [1, 1]]
-        model._layouts[0]["points"] = points
+        model._layouts[0].update(points=points, displays=[], monitors=0)
         model.changed.emit()
         for width, height in ((1160, 760), (991, 680)):
             window.resize(width, height)

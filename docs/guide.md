@@ -30,6 +30,15 @@ The other windows have independent close and resize controls.
 Double-click Studio's title to maximize or restore. Select the panel status
 to open operation details. **Open Studio** to search and manage layouts.
 
+In **Layouts**, the map shows the displays and icon positions saved in the
+snapshot. Cyan marks the primary display. A dashed amber border means the
+saved display ID was not found in the current setup. Hover over a display
+for its resolution, scale and icon count. Click a display or use **All
+displays** to change the view without changing where icons will be restored.
+Double-click the map or choose **Expand** for a larger view. Press **Esc**
+to leave it or return to all displays. An outline around a marker indicates
+overlapping icons. Older snapshots without display data show a simple grid.
+
 * **Transitions**: pick a preset from the gallery or dropdown, edit the X and Y curves, timing, built-in
   effect, intensity, labels and badges. Use **Edit curves** for Bézier handles,
   keyframe points and effect envelopes. Scrub, reverse or play the off-screen scene
@@ -174,6 +183,8 @@ uv run --locked python -m tools.ui preview --scenario all-slots-filled
 uv run --locked python -m tools.ui preview --scenario custom-gather
 uv run --locked python -m tools.ui preview --scenario transition-preview
 uv run --locked python -m tools.ui preview --scenario dense-preview
+uv run --locked python -m tools.ui preview --scenario layout-displays
+uv run --locked python -m tools.ui preview --scenario layout-mismatch
 uv run --locked python -m tools.ui preview --scenario update-available
 uv run --locked python -m unittest discover -s tests
 ```

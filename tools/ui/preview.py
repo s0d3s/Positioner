@@ -15,6 +15,7 @@ from src.data_manager import DEFAULTS
 from src.preview import build_scene
 from src.qml_connections.panel import position_panel
 from src.qml_connections.preview import Frames, compose, initial_state, viewport
+from src.qml_connections.state import snapshot_displays
 from src.transitions import PRESETS
 
 ENTRY = Path(__file__).with_name("Preview.qml").resolve()
@@ -32,7 +33,7 @@ SCENARIOS = (
     "partial-restore", "recovery-required", "monitor-mismatch", "backend-unavailable",
     "transition-preview", "dense-preview", "compact", "reduced-motion", "minimal-artwork",
     "update-available", "release-notes", "compact-update",
-    "experimental-active", "experimental-expanded", "promo",
+    "experimental-active", "experimental-expanded", "layout-displays", "layout-mismatch", "promo",
 )
 
 
@@ -95,6 +96,17 @@ class MockStudio(QAbstractListModel):
         self._assigned = ["1", "2", "3" if scenario in ("all-slots-filled", "promo") else ""]
         self._active = "1"
         self._layouts = []
+        monitors = [
+            dict(id="Display 1", primary=True, bounds=[0, 0, 2560, 1440],
+                 work=[0, 0, 2560, 1380], scale=1.5, cell=[112, 112], size=[72, 72], origin=[20, 20]),
+            dict(id="Display 2", primary=False, bounds=[-1920, 360, 0, 1440],
+                 work=[-1920, 360, 0, 1040], scale=1, cell=[75, 75], size=[48, 48], origin=[-1900, 380]),
+        ]
+        if scenario in ("layout-displays", "layout-mismatch"):
+            monitors[0].update(bounds=[0, 0, 1920, 1080], work=[0, 0, 1920, 1040])
+            monitors[1].update(bounds=[1920, -600, 3840, 480], work=[1920, -600, 3840, 440],
+                               origin=[1940, -580])
+        self._monitors = monitors
         for name in ("Work", "Focus", "Play", "Laptop"):
             self._add(name)
         if scenario == "many-snapshots":
@@ -106,16 +118,17 @@ class MockStudio(QAbstractListModel):
             self._layouts.clear()
             self._assigned = ["", "", ""]
         elif scenario == "monitor-mismatch":
-            self._layouts[0].update(monitors=3, mismatch=True)
+            extra = dict(monitors[1], id="Display 3", bounds=[2560, 0, 3640, 1920])
+            self._set_displays(self._layouts[0], [*monitors, extra])
+        elif scenario == "layout-mismatch":
+            saved_monitors = monitors
+            self._monitors = monitors = saved_monitors[:1]
+            for layout in self._layouts:
+                self._set_displays(layout, saved_monitors)
         elif scenario == "dense-preview":
             self._layouts[0]["count"] = 200
+            self._set_displays(self._layouts[0], monitors)
         presets = [dict(p) for p in PRESETS.values()]
-        monitors = [
-            dict(id="Display 1", primary=True, bounds=[0, 0, 2560, 1440],
-                 work=[0, 0, 2560, 1380], scale=1.5, cell=[112, 112], size=[72, 72], origin=[20, 20]),
-            dict(id="Display 2", primary=False, bounds=[-1920, 360, 0, 1440],
-                 work=[-1920, 360, 0, 1040], scale=1, cell=[75, 75], size=[48, 48], origin=[-1900, 380]),
-        ]
         flags = [
             dict(title=title, mask=mask, active=mask == 4)
             for title, mask in (("Auto arrange icons", 1), ("Snap to grid", 4),
@@ -175,6 +188,17 @@ class MockStudio(QAbstractListModel):
             self._state.update(error=True, recovery=True, status="40 of 42 icons restored",
                                details=["Missing: Notes.txt", "Missing: Photo.jpg", "3 new icons untouched"])
 
+    def _set_displays(self, layout, monitors):
+        saved = {}
+        for i in range(layout["count"]):
+            display = monitors[i % len(monitors)]
+            x, y, _, bottom = display["bounds"]
+            dx, dy = display["cell"]
+            col, row = divmod(i // len(monitors), (bottom - y) // dy)
+            saved[str(i)] = (x + 20 + col * dx, y + 20 + row * dy)
+        displays = snapshot_displays(saved, monitors, self._monitors)
+        layout.update(monitors=len(displays), displays=displays, mismatch=any(d["missing"] for d in displays))
+
     def _add(self, name):
         self._next += 1
         count = [28, 12, 8, 20][(self._next - 1) % 4]
@@ -187,8 +211,8 @@ class MockStudio(QAbstractListModel):
         else:
             points = [[0.35 + (i % 4) * 0.1, (i // 4) / max(1, (count - 1) // 4)] for i in range(count)]
         self._layouts.append(dict(id=str(self._next), name=name, count=count, points=points,
-                                  date="2026-08-12", preset="Smooth", monitors=2,
-                                  mismatch=False, automatic=False))
+                                  date="2026-08-12", preset="Smooth", automatic=False))
+        self._set_displays(self._layouts[-1], self._monitors)
         return str(self._next)
 
     def rowCount(self, parent=QModelIndex()):
