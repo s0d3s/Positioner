@@ -62,6 +62,7 @@ ChildWindowBase {
                     RowLayout {
                         Caption { text: "Restore at startup"; Layout.fillWidth: true }
                         Choice {
+                            objectName: "startupLayout"
                             Layout.preferredWidth: 196
                             model: ["No layout"].concat(window.info.slots.map((s, i) =>
                                 (i + 1) + "  ·  " + (s.name || "Empty")))

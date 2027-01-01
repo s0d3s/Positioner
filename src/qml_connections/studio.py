@@ -100,6 +100,10 @@ class Studio(QObject):
 
     @Slot(str, "QVariantMap")
     def run(self, action: str, args: dict) -> None:
+        if action == "settings":
+            slot = args.get("restore_from_snapshot_on_system_startup")
+            if type(slot) is float and slot.is_integer():
+                args = {**args, "restore_from_snapshot_on_system_startup": int(slot)}
         if action == "preview":
             self._request_frame(args)
             return

@@ -238,6 +238,53 @@ class PreviewTests(unittest.TestCase):
                 model.shutdown()
                 del engine
 
+    def test_startup_layout_choice_persists_and_updates_registration(self):
+        with tempfile.TemporaryDirectory() as directory:
+            model = Studio(Operations(DataManager(Path(directory)), Mock()), False)
+            engine = QQmlApplicationEngine()
+            try:
+                engine.setInitialProperties({"studio": model, "updates": ReleaseChecker(engine)})
+                engine.load(str(preview.UI / "App.qml"))
+                main = engine.rootObjects()[0]
+                QTest.qWait(60)
+                click(main, "openSettings")
+                settings = main.findChild(QQuickWindow, "app-settings")
+                choice = settings.findChild(QQuickItem, "startupLayout")
+                with patch("src.startup.register") as register:
+                    for index, slot in ((1, 0), (2, 1), (3, 2), (0, -1)):
+                        with self.subTest(slot=slot):
+                            choice.activated.emit(index)
+                            for _ in range(100):
+                                if not model.state["busy"]:
+                                    break
+                                QTest.qWait(20)
+                            self.assertFalse(model.state["busy"])
+                            self.assertFalse(model.state["error"], model.state["status"])
+                            saved = DataManager(Path(directory)).settings
+                            self.assertEqual(saved["restore_from_snapshot_on_system_startup"], slot)
+                            self.assertIs(type(saved["restore_from_snapshot_on_system_startup"]), int)
+                            command = register.call_args.args[0]
+                            if slot >= 0:
+                                self.assertIn(f"--restore-slot {slot}", command)
+                            else:
+                                self.assertIsNone(command)
+                    self.assertEqual(register.call_count, 4)
+                    for invalid in (0.5, 3.0, True, "1"):
+                        with self.subTest(invalid=invalid):
+                            model.run("settings", {"restore_from_snapshot_on_system_startup": invalid})
+                            for _ in range(100):
+                                if not model.state["busy"]:
+                                    break
+                                QTest.qWait(20)
+                            self.assertFalse(model.state["busy"])
+                            self.assertTrue(model.state["error"])
+                            self.assertEqual(DataManager(Path(directory)).settings[
+                                "restore_from_snapshot_on_system_startup"], -1)
+                    self.assertEqual(register.call_count, 4)
+            finally:
+                model.shutdown()
+                del engine
+
     def test_missing_startup_icons_respect_minimized_and_notification_preferences(self):
         with tempfile.TemporaryDirectory() as directory:
             store = DataManager(Path(directory))
